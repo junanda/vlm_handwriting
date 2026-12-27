@@ -1,0 +1,10 @@
+{
+  "name": "Foto Halaman OCR",
+  "short_name": "Foto Halaman",
+  "lang": "id",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#f4f1ea",
+  "theme_color": "#f4f1ea"
+}

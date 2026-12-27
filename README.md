@@ -11,7 +11,8 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Pipeline per halaman: ekstraksi, normalisasi, validasi, gerbang HITL | Selesai (`app/pipeline.py`) |
 | Bake-off model di dataset Kaggle | Selesai, laporan di `reports/` |
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
-| Upload resumable (tus), PWA lapangan, UI review | Belum dibangun |
+| Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
+| UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Belum; pipeline saat ini memakai Pola 1 (satu model) |
 
 ## Arsitektur
@@ -39,11 +40,11 @@ flowchart LR
   PWA -. "cek status" .-> API
 ```
 
-PWA dan UI review di diagram belum dibangun. Yang sudah jalan adalah API, RabbitMQ, worker, PostgreSQL, dan server inferensi.
+Semua bagian di diagram sudah dikodekan dan diuji di Mac. Uji di perangkat lapangan dan server Ubuntu belum dilakukan.
 
 ### Alur satu foto
 
-1. HP menyimpan foto di perangkat, lalu mengunggahnya saat ada sinyal dengan `page_id` (UUID) yang dibuat di HP.
+1. PWA mengecilkan foto (sisi terpanjang 2000 px, JPEG 85%), menyimpannya di IndexedDB, lalu mengunggahnya dengan tus saat ada sinyal. `page_id` (UUID) dibuat di HP dan sekaligus menjadi ID upload, jadi upload yang putus dilanjutkan dari byte terakhir, bukan dari awal. Foto dihapus dari HP setelah server mengonfirmasi.
 2. API memeriksa file (ukuran, format gambar), menyimpannya di disk, mencatat halaman di PostgreSQL, menaruh `page_id` di RabbitMQ, lalu langsung membalas `202`. API tidak pernah menjalankan model, jadi balasannya datang dalam milidetik.
 3. Worker mengambil halaman dari RabbitMQ sebanyak `WORKER_MAX_JOBS` sekaligus. Halaman lain menunggu di antrean, jadi banyaknya upload tidak menambah beban server inferensi.
 4. Worker menjalankan pipeline, menyimpan hasil (envelope JSON) dan warna gerbang ke PostgreSQL, lalu mengirim ack ke RabbitMQ.
@@ -149,6 +150,64 @@ curl 127.0.0.1:8100/v1/pages/$PAGE/result   # envelope JSON
 curl 127.0.0.1:8100/v1/queue                # isi antrean dan jumlah halaman per status
 ```
 
+### Aplikasi lapangan (PWA)
+
+Buka http://127.0.0.1:8100/app/ di browser. Pilih jenis buku, lalu **Ambil foto** (kamera) atau **Pilih dari galeri**. Angka di atas adalah jumlah halaman yang belum terkirim.
+
+- Foto tetap bisa diambil tanpa sinyal. Aplikasi mengirimnya saat dibuka, saat sinyal kembali, dan setiap 15 detik selama terbuka. Gagal kirim dicoba lagi dengan jeda 15 detik yang naik sampai 10 menit.
+- Status tiap halaman diambil setiap ±30 detik: menunggu giliran, sedang dibaca, selesai (hijau), perlu dicek validator (kuning), perlu dicek ulang (merah).
+- File yang ditolak server (bukan gambar, profil tidak dikenal) ditandai dan tidak dicoba ulang.
+- Token akses diisi di **Pengaturan perangkat** bila server memakai `API_TOKEN`.
+
+Batasan yang perlu diketahui:
+
+- Service worker (aplikasi bisa dibuka tanpa sinyal) dan penyimpanan permanen hanya jalan di HTTPS atau `localhost`. Untuk mencoba dari HP di LAN, pasang HTTPS dulu (lihat Server Ubuntu).
+- Safari di iPad/iPhone tidak punya Background Sync, jadi upload hanya berjalan saat aplikasi terbuka. Aplikasi menampilkan petunjuk *Tambah ke Layar Utama* di Safari, karena Safari bisa menghapus data situs yang jarang dibuka.
+- Manifest belum punya ikon (dijadwalkan, menunggu logo), jadi Chrome Android belum menawarkan pemasangan otomatis. *Tambah ke Layar Utama* dari menu tetap bisa.
+
+### UI review (validator)
+
+Buat akun dulu. Password ditanyakan di terminal (minimal 10 karakter):
+
+```bash
+uv run python -m app.users add rina --projects catatan_kesehatan,logbook_operasional
+uv run python -m app.users add kepala --role admin     # admin melihat semua proyek
+uv run python -m app.users list
+```
+
+Buka http://127.0.0.1:8100/review/ dan masuk.
+
+- **Antrean "Perlu dicek"** berisi halaman kuning, merah, gagal diproses, dan sampel 5% halaman hijau (`REVIEW_SAMPLE_PCT`). Halaman prioritas tampil paling atas. Validator hanya melihat proyek yang ditugaskan.
+- **Foto di kiri, formulir di kanan.** Formulir dibuat dari skema proyek. Isian yang diragukan model disorot kuning dan isian yang melanggar aturan disorot merah, lengkap dengan alasannya. Sorotan dari model hilang setelah isiannya diubah. Aturan proyek dicek ulang setiap kali isian berubah.
+- **Setujui hasil** (Ctrl+Enter) menyimpan versi yang sudah dicek, lalu membuka halaman berikutnya. Data yang tidak sesuai skema ditolak. Isian yang melanggar aturan (misalnya tekanan darah tidak wajar) butuh konfirmasi kedua, karena bisa saja memang begitu tertulis di kertas.
+- **Minta foto ulang** wajib diberi alasan. Status dan alasan itu muncul di PWA petugas.
+- Hasil model di kolom `result` tidak pernah diubah. Versi yang sudah dicek disimpan di kolom `reviewed` dan ikut dikembalikan `GET /v1/pages/{id}/result` sebagai `human_review`. Pasangan keduanya bisa dipakai sebagai data latih.
+- Dua validator di halaman yang sama: yang kedua mendapat pesan bahwa halaman baru saja direview, bukan menimpa hasilnya.
+
+Keamanan:
+
+- Password disimpan dengan scrypt. Sesi disimpan di cookie HttpOnly dengan SameSite=Strict, dan atribut Secure dipakai otomatis di HTTPS. Database hanya menyimpan hash token sesi.
+- Login dikunci 15 menit setelah 5 kali salah.
+- Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.users verify-audit`.
+
+### Retensi foto
+
+Foto dihapus dari server setelah tidak dibutuhkan lagi, sesuai brief §1 butir 5 dan R11 butir 6:
+
+- `PHOTO_RETENTION_DAYS` hari (bawaan 30) setelah validator menyetujui atau meminta foto ulang;
+- `PHOTO_RETENTION_DAYS` hari setelah halaman hijau selesai, kalau halaman itu tidak terpilih sebagai sampel.
+
+Halaman yang masih menunggu review (kuning, merah, gagal, sampel hijau) tetap menyimpan fotonya. Baris halaman, data hasil baca, versi yang sudah dicek, dan sha256 foto tetap disimpan. Setiap penghapusan dicatat di audit log beserta alasannya. Job hanya menghapus file di dalam `UPLOAD_DIR`; path di luar folder itu ditolak dan job keluar dengan kode 1.
+
+Tiap proyek bisa memakai aturan sendiri lewat `"photo_retention_days"` di file skemanya, misalnya `7` untuk catatan kesehatan. `null` berarti foto proyek itu disimpan terus (misalnya untuk data latih).
+
+```bash
+uv run python -m app.retention --dry-run   # daftar foto yang akan dihapus
+uv run python -m app.retention             # hapus
+```
+
+Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
+
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
 Satu halaman tanpa antrean:
@@ -173,6 +232,9 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
+5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
+6. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention --dry-run`.
+7. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -193,11 +255,16 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `SCHEDULE_WINDOW` | kosong | Jam proses, misalnya `19:00-06:00` |
 | `API_TOKEN` | kosong | Token bearer; wajib diisi di server |
 | `MAX_UPLOAD_MB` | `25` | Batas ukuran foto |
-| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto |
+| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto; upload tus yang belum selesai ada di `.tus/` di dalamnya |
+| `TUS_EXPIRE_H` | `72` | Upload tus yang tidak selesai dihapus setelah sekian jam |
+| `REVIEW_SESSION_H` | `12` | Lama sesi login validator |
+| `REVIEW_SAMPLE_PCT` | `5` | Persentase halaman hijau yang ikut dicek |
+| `COOKIE_SECURE` | `auto` | Cookie Secure; `auto` mengikuti HTTPS atau `X-Forwarded-Proto` |
+| `PHOTO_RETENTION_DAYS` | `30` | Hari sebelum foto yang sudah tidak dibutuhkan dihapus; `off` menyimpan semua |
 
 ## Menambah proyek baru
 
-Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, dan `"self_consistency": true` bila setiap halaman perlu dibaca dua kali. Tidak perlu mengubah kode.
+Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode.
 
 ## Struktur
 
@@ -213,13 +280,27 @@ app/
   jobs.py             prioritas, jendela jadwal, backoff
   worker.py           worker antrean
   api.py              API upload dan status
+  tus.py              upload resumable (protokol tus 1.0.0)
+  intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
+  review.py           API review: antrean, detail halaman, keputusan
+  auth.py             akun validator, scrypt, sesi
+  audit.py            audit log berantai hash
+  users.py            CLI akun dan cek audit log
+  retention.py        job penghapusan foto sesuai retensi
+web/capture/          PWA lapangan, tanpa build step (ES module)
+web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
-deploy/               unit systemd dan contoh env
+deploy/               unit systemd (API, worker, timer retensi) dan contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```
+
+## Branch
+
+- `main`: versi stabil.
+- `development`: branch utama pengembangan. Fitur baru dibuat di `feature/<nama>` dari `development`, lalu digabung kembali ke `development` lewat pull request.
 
 ## Data
 

@@ -1,0 +1,11 @@
+# Daily at 02:30. Persistent=true runs a missed job after the server was off (power cuts).
+[Unit]
+Description=OCR tulisan tangan - jadwal retensi foto
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

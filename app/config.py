@@ -15,6 +15,10 @@ def _bool(name: str, default: str) -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _days(value: str) -> float | None:
+    return None if value.strip().lower() in ("", "off", "none", "never") else float(value)
+
+
 @dataclass(frozen=True)
 class Settings:
     vlm_base_url: str = field(default_factory=lambda: os.getenv("VLM_BASE_URL", "http://127.0.0.1:8000/v1"))
@@ -37,6 +41,8 @@ class Settings:
     retry_steps_s: tuple[int, ...] = field(default_factory=lambda: tuple(
         int(x) for x in os.getenv("RETRY_STEPS_S", "30,60,120,300,600").split(",")))
     upload_dir: Path = field(default_factory=lambda: Path(os.getenv("UPLOAD_DIR", ROOT / "uploads/pages")))
+    # Unfinished resumable uploads older than this are deleted.
+    tus_expire_h: float = field(default_factory=lambda: float(os.getenv("TUS_EXPIRE_H", "72")))
     max_upload_mb: float = field(default_factory=lambda: float(os.getenv("MAX_UPLOAD_MB", "25")))
     # Empty disables auth, for local development only.
     api_token: str = field(default_factory=lambda: os.getenv("API_TOKEN", ""))
@@ -51,6 +57,17 @@ class Settings:
     # "HH:MM-HH:MM", may cross midnight ("19:00-06:00"). The worker only consumes inside it;
     # uploads are accepted at any time. Empty means process on arrival.
     schedule_window: str = field(default_factory=lambda: os.getenv("SCHEDULE_WINDOW", ""))
+
+    # Photos are deleted this many days after a reviewer's decision, or after a green page was accepted
+    # without review. "off" keeps photos. A profile can set its own "photo_retention_days".
+    photo_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("PHOTO_RETENTION_DAYS", "30")))
+
+    # Review UI (web/review). A session cookie lasts this long.
+    review_session_h: float = field(default_factory=lambda: float(os.getenv("REVIEW_SESSION_H", "12")))
+    # Share of green pages also put in the review queue as a spot check (brief: 5%).
+    review_sample_pct: float = field(default_factory=lambda: float(os.getenv("REVIEW_SAMPLE_PCT", "5")))
+    # "auto": Secure cookie when the request came over HTTPS (X-Forwarded-Proto from the proxy counts).
+    cookie_secure: str = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "auto"))
 
 
 def get_settings() -> Settings:

@@ -10,14 +10,17 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   POST /v1/pages/status           {"page_ids": [...]}: up to 200 statuses in one round trip
   GET  /v1/pages/{page_id}/result envelope v2 once the page is done
   GET  /v1/queue                  waiting messages, pages per status, scheduled-mode window
+  GET  /v1/profiles               project profiles the phone can pick
+  /v1/tus                         resumable upload (tus 1.0.0), see app/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
-
-Until resumable upload (tus) is in front of this, a lost upload is sent again with the same page_id.
+  /v1/review/...                  review API with session login, see app/review.py
+  GET  /app/                      capture PWA (web/capture)
+  GET  /review/                   review UI for validators (web/review)
 """
 
 import hashlib
 import logging
-import os
+import mimetypes
 import secrets
 import uuid
 from contextlib import asynccontextmanager
@@ -25,19 +28,19 @@ from datetime import datetime
 
 import aio_pika
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
-from PIL import Image, UnidentifiedImageError
-from pillow_heif import register_heif_opener
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import broker, store
-from .config import Settings, get_settings
+from . import broker, intake, review, store, tus
+from .config import ROOT, Settings, get_settings
 from .jobs import in_window, next_window_start, parse_window, priority_of
 from .schema_registry import load_profiles
 
-register_heif_opener()
-ALLOWED_FORMATS = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic", "WEBP": "webp"}
 CHUNK = 1 << 20
+WEB_DIR = ROOT / "web" / "capture"
+REVIEW_DIR = ROOT / "web" / "review"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 log = logging.getLogger("ocr.api")
 
 
@@ -114,38 +117,11 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
                         raise HTTPException(413, f"file lebih dari {s.max_upload_mb:g} MB")
                     h.update(chunk)
                     out.write(chunk)
-            try:
-                with Image.open(tmp) as img:
-                    fmt = img.format
-                    img.verify()
-            except (UnidentifiedImageError, OSError, SyntaxError):
-                raise HTTPException(415, "file bukan gambar yang bisa dibaca") from None
-            if fmt not in ALLOWED_FORMATS:
-                raise HTTPException(415, f"format {fmt} tidak didukung; pakai JPEG, PNG, HEIC, atau WEBP")
-
-            final = s.upload_dir / f"{pid}.{ALLOWED_FORMATS[fmt]}"
-            prio = priority_of(profiles[profile])
-            reported, is_new = await store.insert_page(pool, page_id=pid, profile=profile, priority=prio,
-                                                       sha256=h.hexdigest(), path=str(final))
-            if not is_new:
-                existing = await store.get_page(pool, reported)
-                return JSONResponse(store.public_view(existing) | {"duplicate": True}, status_code=200)
-            try:
-                os.replace(tmp, final)
-            except OSError:
-                await store.delete_page(pool, pid)
-                raise
+            view, is_new = await intake.accept(s, pool, ch, tmp, page_id=pid, profile=profiles[profile],
+                                               sha256=h.hexdigest())
         finally:
             tmp.unlink(missing_ok=True)
-
-        # The page is stored; if publishing fails the worker's sweep publishes it later.
-        try:
-            await broker.publish(ch, s.queue_name, pid, prio)
-            await store.mark_enqueued(pool, pid)
-        except Exception:
-            log.exception("publish failed for %s; left for the worker sweep", pid)
-        rec = await store.get_page(pool, pid)
-        return JSONResponse(store.public_view(rec) | {"duplicate": False}, status_code=202)
+        return JSONResponse(view | {"duplicate": not is_new}, status_code=202 if is_new else 200)
 
     @app.get("/v1/pages/{page_id}", dependencies=[Depends(auth)])
     async def page_status(page_id: str, pool=Depends(db)):
@@ -165,6 +141,11 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         rec = await store.get_page(pool, _page_id(page_id))
         if rec is None:
             raise HTTPException(404, "halaman tidak ditemukan")
+        if rec["review_status"] == "approved":
+            # The model output stays as it was; the checked version is added next to it.
+            return (rec["result"] or {}) | {"human_review": {
+                "data": rec["reviewed"], "by": rec["reviewed_by"],
+                "at": rec["reviewed_at"].isoformat(timespec="seconds"), "note": rec["review_note"]}}
         if rec["status"] != store.DONE:
             raise HTTPException(409, f"belum selesai (status: {rec['status']})")
         if rec["result"] is None:  # timed out: done/red with no model output
@@ -184,6 +165,23 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
             "processing_now_allowed": in_window(window, now),
             "next_window_start": nxt.isoformat(timespec="minutes") if nxt else None,
         }
+
+    @app.get("/v1/profiles", dependencies=[Depends(auth)])
+    async def profiles():
+        return [{"name": name, "project_name": p["project_name"], "priority": priority_of(p)}
+                for name, p in load_profiles(s.schemas_dir).items()]
+
+    tus.add_routes(app, s, auth, db, mq)
+
+    review.add_routes(app, s, db)
+
+    # Static apps. They hold no data; the API calls carry the token or the session cookie.
+    app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="capture")
+    app.mount("/review", StaticFiles(directory=REVIEW_DIR, html=True), name="review")
+
+    @app.get("/", include_in_schema=False)
+    async def root():
+        return RedirectResponse("/app/")
 
     return app
 
