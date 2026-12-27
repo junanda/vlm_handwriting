@@ -5,10 +5,12 @@ import uuid
 
 import aio_pika
 import asyncpg
+import httpx
 import pytest
 from PIL import Image
 
 from app import broker, store
+from app.api import create_app
 from app.config import get_settings
 
 DB_URL = os.getenv("TEST_DATABASE_URL", "postgresql://ocr:ocr@127.0.0.1:5433/ocr")
@@ -82,3 +84,19 @@ async def add_page(pool, page_id=None, profile="logbook_operasional", priority="
     await store.insert_page(pool, page_id=pid, profile=profile, priority=priority,
                             sha256=sha or pid, path=path or f"/photos/{pid}.jpg")
     return pid
+
+
+@pytest.fixture
+def make_client(pool, channel):
+    async def make(s):
+        s.upload_dir.mkdir(parents=True, exist_ok=True)
+        app = create_app(s, pool=pool, channel=channel)
+        app.state.pool, app.state.channel = pool, channel  # ASGITransport skips the lifespan
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
+
+    return make
+
+
+@pytest.fixture
+async def client(make_client, settings):
+    return await make_client(settings)

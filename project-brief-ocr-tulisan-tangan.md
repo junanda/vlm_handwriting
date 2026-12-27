@@ -815,7 +815,7 @@ Untuk **demo fake client**, opsi C boleh dipakai sementara karena datanya dummy.
 
 ### D.4a. Alur pemrosesan: upload, antrean, worker (27 Des 2026)
 
-**Prinsip:** satu foto = satu *job*, dan upload dipisah dari pemrosesan. Server yang menerima upload tidak langsung menjalankan model; foto masuk antrean dan worker mengambilnya sesuai kapasitas. Jadi jumlah dan kecepatan foto yang masuk tidak menentukan beban server, yang menentukan adalah batas worker yang kita atur. Status 27 Des 2026: API upload/status, antrean RabbitMQ, dan worker sudah dikodekan di branch `fase1/antrean-worker` (`app/api.py`, `app/broker.py`, `app/store.py`, `app/worker.py`) dan diuji end-to-end di Mac dengan RabbitMQ, PostgreSQL, dan mlx-vlm. Belum: upload tus, PWA, UI review.
+**Prinsip:** satu foto = satu *job*, dan upload dipisah dari pemrosesan. Server yang menerima upload tidak langsung menjalankan model; foto masuk antrean dan worker mengambilnya sesuai kapasitas. Jadi jumlah dan kecepatan foto yang masuk tidak menentukan beban server, yang menentukan adalah batas worker yang kita atur. Status 27 Des 2026: API upload/status, antrean RabbitMQ, dan worker sudah ada di `main` (`app/api.py`, `app/broker.py`, `app/store.py`, `app/worker.py`) dan diuji end-to-end di Mac dengan RabbitMQ, PostgreSQL, dan mlx-vlm. Status 28 Des 2026: upload tus (`app/tus.py`, diimplementasikan langsung di FastAPI, bukan `tusd`) dan PWA lapangan (`web/capture/`, klien tus sendiri, bukan `tus-js-client`) dikodekan di branch `feature/pwa-upload` dan diuji di Chrome. Belum: uji di iPad/HP fisik, UI review.
 
 ```text
 HP/iPad                 Server: API            Antrean (RabbitMQ)  Worker → GPU
