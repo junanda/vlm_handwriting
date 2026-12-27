@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f1ea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Foto Halaman">
+  <title>Foto Halaman</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Foto Halaman</h1>
+    <p id="net" class="net" aria-live="polite"></p>
+  </header>
+
+  <main>
+    <section class="outbox" aria-live="polite">
+      <p class="count"><span id="unsent">0</span> <span id="unsent-label">halaman belum terkirim</span></p>
+      <p id="sync-note" class="sync-note"></p>
+    </section>
+
+    <p id="notice" class="notice" role="alert" hidden></p>
+
+    <section id="ios-hint" class="hint" hidden>
+      <p><strong>Pasang di Layar Utama dulu.</strong> Safari bisa menghapus foto yang belum terkirim jika aplikasi ini hanya dibuka sebagai tab.</p>
+      <p>Ketuk tombol Bagikan, lalu pilih <em>Tambah ke Layar Utama</em>. Setelah itu buka dari ikon di Layar Utama.</p>
+    </section>
+
+    <section class="capture">
+      <label for="profile">Jenis buku</label>
+      <select id="profile" required>
+        <option value="">Memuat daftar...</option>
+      </select>
+      <div class="actions">
+        <button id="shoot" class="btn primary" type="button" disabled>Ambil foto</button>
+        <button id="pick" class="btn" type="button" disabled>Pilih dari galeri</button>
+      </div>
+      <input id="shoot-input" type="file" accept="image/*" capture="environment" hidden>
+      <input id="pick-input" type="file" accept="image/*" multiple hidden>
+      <p id="busy" class="busy" hidden>Menyimpan foto di perangkat...</p>
+    </section>
+
+    <section class="history">
+      <h2>Halaman di perangkat ini</h2>
+      <ol id="list" class="list"></ol>
+      <p id="empty" class="empty">Belum ada halaman. Foto pertama akan muncul di sini.</p>
+    </section>
+
+    <details class="settings">
+      <summary>Pengaturan perangkat</summary>
+      <form id="token-form">
+        <label for="token">Token akses dari admin</label>
+        <div class="row">
+          <input id="token" type="password" autocomplete="off" spellcheck="false">
+          <button class="btn" type="submit">Simpan</button>
+        </div>
+      </form>
+      <dl class="facts">
+        <dt>Penyimpanan permanen</dt><dd id="persisted">-</dd>
+        <dt>Bisa dibuka tanpa sinyal</dt><dd id="offline-ready">-</dd>
+        <dt>Ruang terpakai</dt><dd id="usage">-</dd>
+      </dl>
+      <button id="clear" class="btn" type="button">Hapus riwayat yang sudah selesai</button>
+    </details>
+  </main>
+</body>
+</html>

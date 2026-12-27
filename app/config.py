@@ -37,6 +37,8 @@ class Settings:
     retry_steps_s: tuple[int, ...] = field(default_factory=lambda: tuple(
         int(x) for x in os.getenv("RETRY_STEPS_S", "30,60,120,300,600").split(",")))
     upload_dir: Path = field(default_factory=lambda: Path(os.getenv("UPLOAD_DIR", ROOT / "uploads/pages")))
+    # Unfinished resumable uploads older than this are deleted.
+    tus_expire_h: float = field(default_factory=lambda: float(os.getenv("TUS_EXPIRE_H", "72")))
     max_upload_mb: float = field(default_factory=lambda: float(os.getenv("MAX_UPLOAD_MB", "25")))
     # Empty disables auth, for local development only.
     api_token: str = field(default_factory=lambda: os.getenv("API_TOKEN", ""))

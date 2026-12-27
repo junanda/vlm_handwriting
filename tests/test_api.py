@@ -1,29 +1,11 @@
 import dataclasses
 import uuid
 
-import httpx
 import pytest
 
 from app import broker, store
-from app.api import create_app
 
 from .conftest import jpeg_bytes
-
-
-@pytest.fixture
-def make_client(pool, channel):
-    async def make(s):
-        s.upload_dir.mkdir(parents=True, exist_ok=True)
-        app = create_app(s, pool=pool, channel=channel)
-        app.state.pool, app.state.channel = pool, channel  # ASGITransport skips the lifespan
-        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
-
-    return make
-
-
-@pytest.fixture
-async def client(make_client, settings):
-    return await make_client(settings)
 
 
 def form(profile="logbook_operasional", page_id=None, data=None, name="foto.jpg"):

@@ -11,7 +11,8 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Pipeline per halaman: ekstraksi, normalisasi, validasi, gerbang HITL | Selesai (`app/pipeline.py`) |
 | Bake-off model di dataset Kaggle | Selesai, laporan di `reports/` |
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
-| Upload resumable (tus), PWA lapangan, UI review | Belum dibangun |
+| Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
+| UI review untuk validator | Belum dibangun |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Belum; pipeline saat ini memakai Pola 1 (satu model) |
 
 ## Arsitektur
@@ -39,11 +40,11 @@ flowchart LR
   PWA -. "cek status" .-> API
 ```
 
-PWA dan UI review di diagram belum dibangun. Yang sudah jalan adalah API, RabbitMQ, worker, PostgreSQL, dan server inferensi.
+UI review di diagram belum dibangun. Bagian lain sudah jalan.
 
 ### Alur satu foto
 
-1. HP menyimpan foto di perangkat, lalu mengunggahnya saat ada sinyal dengan `page_id` (UUID) yang dibuat di HP.
+1. PWA mengecilkan foto (sisi terpanjang 2000 px, JPEG 85%), menyimpannya di IndexedDB, lalu mengunggahnya dengan tus saat ada sinyal. `page_id` (UUID) dibuat di HP dan sekaligus menjadi ID upload, jadi upload yang putus dilanjutkan dari byte terakhir, bukan dari awal. Foto dihapus dari HP setelah server mengonfirmasi.
 2. API memeriksa file (ukuran, format gambar), menyimpannya di disk, mencatat halaman di PostgreSQL, menaruh `page_id` di RabbitMQ, lalu langsung membalas `202`. API tidak pernah menjalankan model, jadi balasannya datang dalam milidetik.
 3. Worker mengambil halaman dari RabbitMQ sebanyak `WORKER_MAX_JOBS` sekaligus. Halaman lain menunggu di antrean, jadi banyaknya upload tidak menambah beban server inferensi.
 4. Worker menjalankan pipeline, menyimpan hasil (envelope JSON) dan warna gerbang ke PostgreSQL, lalu mengirim ack ke RabbitMQ.
@@ -149,6 +150,21 @@ curl 127.0.0.1:8100/v1/pages/$PAGE/result   # envelope JSON
 curl 127.0.0.1:8100/v1/queue                # isi antrean dan jumlah halaman per status
 ```
 
+### Aplikasi lapangan (PWA)
+
+Buka http://127.0.0.1:8100/app/ di browser. Pilih jenis buku, lalu **Ambil foto** (kamera) atau **Pilih dari galeri**. Angka di atas adalah jumlah halaman yang belum terkirim.
+
+- Foto tetap bisa diambil tanpa sinyal. Aplikasi mengirimnya saat dibuka, saat sinyal kembali, dan setiap 15 detik selama terbuka. Gagal kirim dicoba lagi dengan jeda 15 detik yang naik sampai 10 menit.
+- Status tiap halaman diambil setiap ±30 detik: menunggu giliran, sedang dibaca, selesai (hijau), perlu dicek validator (kuning), perlu dicek ulang (merah).
+- File yang ditolak server (bukan gambar, profil tidak dikenal) ditandai dan tidak dicoba ulang.
+- Token akses diisi di **Pengaturan perangkat** bila server memakai `API_TOKEN`.
+
+Batasan yang perlu diketahui:
+
+- Service worker (aplikasi bisa dibuka tanpa sinyal) dan penyimpanan permanen hanya jalan di HTTPS atau `localhost`. Untuk mencoba dari HP di LAN, pasang HTTPS dulu (lihat Server Ubuntu).
+- Safari di iPad/iPhone tidak punya Background Sync, jadi upload hanya berjalan saat aplikasi terbuka. Aplikasi menampilkan petunjuk *Tambah ke Layar Utama* di Safari, karena Safari bisa menghapus data situs yang jarang dibuka.
+- Manifest belum punya ikon (dijadwalkan, menunggu logo), jadi Chrome Android belum menawarkan pemasangan otomatis. *Tambah ke Layar Utama* dari menu tetap bisa.
+
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
 Satu halaman tanpa antrean:
@@ -173,6 +189,7 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
+5. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -193,7 +210,8 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `SCHEDULE_WINDOW` | kosong | Jam proses, misalnya `19:00-06:00` |
 | `API_TOKEN` | kosong | Token bearer; wajib diisi di server |
 | `MAX_UPLOAD_MB` | `25` | Batas ukuran foto |
-| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto |
+| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto; upload tus yang belum selesai ada di `.tus/` di dalamnya |
+| `TUS_EXPIRE_H` | `72` | Upload tus yang tidak selesai dihapus setelah sekian jam |
 
 ## Menambah proyek baru
 
@@ -213,6 +231,9 @@ app/
   jobs.py             prioritas, jendela jadwal, backoff
   worker.py           worker antrean
   api.py              API upload dan status
+  tus.py              upload resumable (protokol tus 1.0.0)
+  intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
+web/capture/          PWA lapangan, tanpa build step (ES module)
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
@@ -220,6 +241,11 @@ deploy/               unit systemd dan contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```
+
+## Branch
+
+- `main`: versi stabil.
+- `development`: branch utama pengembangan. Fitur baru dibuat di `feature/<nama>` dari `development`, lalu digabung kembali ke `development` lewat pull request.
 
 ## Data
 

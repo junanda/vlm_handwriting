@@ -1,0 +1,55 @@
+"""Last step of every upload, multipart or tus: check the image, record the page, publish its ID."""
+
+import logging
+import os
+from pathlib import Path
+
+from fastapi import HTTPException
+from PIL import Image, UnidentifiedImageError
+from pillow_heif import register_heif_opener
+
+from . import broker, store
+from .config import Settings
+from .jobs import priority_of
+
+register_heif_opener()
+ALLOWED_FORMATS = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic", "WEBP": "webp"}
+log = logging.getLogger("ocr.intake")
+
+
+def image_format(path: Path) -> str:
+    try:
+        with Image.open(path) as img:
+            fmt = img.format
+            img.verify()
+    except (UnidentifiedImageError, OSError, SyntaxError):
+        raise HTTPException(415, "file bukan gambar yang bisa dibaca") from None
+    if fmt not in ALLOWED_FORMATS:
+        raise HTTPException(415, f"format {fmt} tidak didukung; pakai JPEG, PNG, HEIC, atau WEBP")
+    return fmt
+
+
+async def accept(s: Settings, pool, channel, src: Path, *, page_id: str, profile: dict, sha256: str) -> tuple[dict, bool]:
+    """Move a complete upload into place and queue it. Returns (public record, is_new).
+
+    When the page or the same photo already exists, src is left where it is for the caller to remove.
+    """
+    fmt = image_format(src)
+    final = s.upload_dir / f"{page_id}.{ALLOWED_FORMATS[fmt]}"
+    prio = priority_of(profile)
+    reported, is_new = await store.insert_page(pool, page_id=page_id, profile=profile["profile_name"],
+                                               priority=prio, sha256=sha256, path=str(final))
+    if not is_new:
+        return store.public_view(await store.get_page(pool, reported)), False
+    try:
+        os.replace(src, final)
+    except OSError:
+        await store.delete_page(pool, page_id)
+        raise
+    # The page is stored; if publishing fails the worker's sweep publishes it later.
+    try:
+        await broker.publish(channel, s.queue_name, page_id, prio)
+        await store.mark_enqueued(pool, page_id)
+    except Exception:
+        log.exception("publish failed for %s; left for the worker sweep", page_id)
+    return store.public_view(await store.get_page(pool, page_id)), True
