@@ -1,0 +1,31 @@
+{
+  "profile": "catatan_kesehatan",
+  "expected": {
+    "document_type": "catatan_pemeriksaan_berkala",
+    "page_number_detected": 12,
+    "header_context": {
+      "nama_subjek": "Siti Aminah",
+      "nomor_registrasi": "REG-2026-0891"
+    },
+    "extracted_records": [
+      {
+        "tanggal_periksa": "2026-12-06",
+        "keluhan": "Batuk pilek",
+        "tekanan_darah": "120/80",
+        "berat_badan_kg": 58.0,
+        "tindakan_dan_terapi": "Paracetamol 3x1, banyak minum air",
+        "pemeriksa": "dr. Hasan",
+        "field_flags": []
+      },
+      {
+        "tanggal_periksa": "2026-12-20",
+        "keluhan": "Pusing ringan",
+        "tekanan_darah": "110/70",
+        "berat_badan_kg": 58.5,
+        "tindakan_dan_terapi": "Suplemen 1x1, istirahat cukup",
+        "pemeriksa": "Bd. Rina",
+        "field_flags": []
+      }
+    ]
+  }
+}

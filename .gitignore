@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+runs/
+# real photos & labels may contain sensitive data: never commit them
+dataset/fase0/*
+!dataset/fase0/.gitkeep
+uploads/
+models/
+adapters/
+secrets/
+.env
+.DS_Store
+
+# downloaded training data (large, third-party license)
+dataset/training/
+
+# local tooling, not part of the project
+.claude/
+CLAUDE.md
+.pytest_cache/
+graphify-out/

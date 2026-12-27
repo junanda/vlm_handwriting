@@ -1,0 +1,38 @@
+{
+  "profile": "logbook_operasional",
+  "expected": {
+    "document_type": "logbook_harian_teknisi",
+    "page_number_detected": 14,
+    "header_context": {
+      "tanggal": "2026-12-23",
+      "lokasi_atau_unit": "Gardu Induk Mataram - Sektor B",
+      "petugas_piket": "Ahmad Fauzi"
+    },
+    "extracted_records": [
+      {
+        "jam": "08:30",
+        "aktivitas_atau_temuan": "Pengecekan suhu trafo utama 62°C, kondisi normal",
+        "status": "Normal",
+        "tindak_lanjut": null,
+        "paraf": true,
+        "field_flags": []
+      },
+      {
+        "jam": "13:15",
+        "aktivitas_atau_temuan": "Kabel sensor panel 3 kendur, dikencangkan ulang",
+        "status": "Selesai",
+        "tindak_lanjut": "Monitoring shift sore",
+        "paraf": true,
+        "field_flags": []
+      },
+      {
+        "jam": "16:40",
+        "aktivitas_atau_temuan": "Lampu indikator PMT 2 mati",
+        "status": "Proses",
+        "tindak_lanjut": "Ganti lampu besok pagi",
+        "paraf": false,
+        "field_flags": []
+      }
+    ]
+  }
+}

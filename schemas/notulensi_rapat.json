@@ -1,0 +1,161 @@
+{
+  "project_id": "proj_notulensi_rapat",
+  "project_name": "Notulensi Rapat Tulisan Tangan",
+  "schema_version": "1.0.0",
+  "allowed_document_types": [
+    "notulensi_rapat",
+    "lainnya"
+  ],
+  "domain_instructions": "Halaman berisi catatan rapat tulisan tangan: judul/agenda, tanggal, tempat, pemimpin rapat, notulis, daftar peserta, poin pembahasan, dan keputusan/tindak lanjut beserta penanggung jawab (PIC) dan tenggat. Pertahankan urutan poin sesuai halaman. Jika tenggat ditulis tanpa tahun, gunakan tahun dari tanggal rapat. Jika PIC atau tenggat ditulis di dalam poin (misal dalam kurung: '(PIC Budi, s/d 28/12)'), pindahkan ke kolom pic/tenggat dan JANGAN ulangi di kolom isi.",
+  "lora_adapter": null,
+  "output_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "document_type",
+      "page_number_detected",
+      "header_context",
+      "extracted_records"
+    ],
+    "properties": {
+      "document_type": {
+        "type": "string",
+        "enum": [
+          "notulensi_rapat",
+          "lainnya"
+        ]
+      },
+      "page_number_detected": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "header_context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "judul_rapat",
+          "tanggal",
+          "tempat",
+          "pemimpin_rapat",
+          "notulis",
+          "peserta"
+        ],
+        "properties": {
+          "judul_rapat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tanggal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Format YYYY-MM-DD"
+          },
+          "tempat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pemimpin_rapat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notulis": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peserta": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "extracted_records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "jenis",
+            "isi",
+            "pic",
+            "tenggat",
+            "field_flags"
+          ],
+          "properties": {
+            "jenis": {
+              "type": "string",
+              "enum": [
+                "pembahasan",
+                "keputusan",
+                "tindak_lanjut"
+              ]
+            },
+            "isi": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pic": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tenggat": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Format YYYY-MM-DD"
+            },
+            "field_flags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "validation_rules": [
+    {
+      "path": "header_context.tanggal",
+      "rule": "date",
+      "format": "%Y-%m-%d",
+      "required": true
+    },
+    {
+      "path": "header_context.judul_rapat",
+      "rule": "required"
+    },
+    {
+      "path": "extracted_records[].tenggat",
+      "rule": "date",
+      "format": "%Y-%m-%d"
+    },
+    {
+      "path": "extracted_records[].isi",
+      "rule": "required"
+    }
+  ],
+  "free_text_fields": [
+    "extracted_records[].isi",
+    "header_context.judul_rapat"
+  ]
+}

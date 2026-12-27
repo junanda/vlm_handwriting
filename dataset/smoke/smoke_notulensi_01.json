@@ -1,0 +1,42 @@
+{
+  "profile": "notulensi_rapat",
+  "expected": {
+    "document_type": "notulensi_rapat",
+    "page_number_detected": 3,
+    "header_context": {
+      "judul_rapat": "Evaluasi Program Posyandu Desember",
+      "tanggal": "2026-12-18",
+      "tempat": "Balai Desa Sukamaju",
+      "pemimpin_rapat": "Pak Kades Suryadi",
+      "notulis": "Dewi Lestari",
+      "peserta": [
+        "Bu Bidan Rina",
+        "Kader Posyandu",
+        "Perangkat Desa"
+      ]
+    },
+    "extracted_records": [
+      {
+        "jenis": "pembahasan",
+        "isi": "Kehadiran balita turun 15% dibanding bulan lalu",
+        "pic": null,
+        "tenggat": null,
+        "field_flags": []
+      },
+      {
+        "jenis": "keputusan",
+        "isi": "Jadwal posyandu dipindah ke hari Sabtu pagi",
+        "pic": null,
+        "tenggat": null,
+        "field_flags": []
+      },
+      {
+        "jenis": "tindak_lanjut",
+        "isi": "Sosialisasi jadwal baru lewat grup WA RT",
+        "pic": "Dewi Lestari",
+        "tenggat": "2026-12-28",
+        "field_flags": []
+      }
+    ]
+  }
+}

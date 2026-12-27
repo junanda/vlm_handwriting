@@ -1,0 +1,54 @@
+{
+  "project_id": "proj_catatan_kesehatan",
+  "project_name": "Buku Catatan Kesehatan / Formulir Pemeriksaan Berkala",
+  "schema_version": "1.0.0",
+  "allowed_document_types": ["catatan_pemeriksaan_berkala", "lainnya"],
+  "domain_instructions": "Halaman berisi catatan pemeriksaan kesehatan berkala. Header memuat nama subjek dan nomor registrasi (format REG-YYYY-NNNN). Setiap baris pemeriksaan memuat tanggal, keluhan, tekanan darah (sistolik/diastolik, contoh 120/80), berat badan dalam kg (desimal memakai koma atau titik, keluarkan sebagai angka), tindakan/terapi, dan nama pemeriksa beserta gelarnya (contoh: Bd. = bidan, dr. = dokter, Ns. = perawat). Singkatan medis umum: 1x1 = sekali sehari satu tablet, 3x1 = tiga kali sehari.",
+  "lora_adapter": null,
+  "self_consistency": true,
+  "queue_priority": "high",
+  "output_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["document_type", "page_number_detected", "header_context", "extracted_records"],
+    "properties": {
+      "document_type": {"type": "string", "enum": ["catatan_pemeriksaan_berkala", "lainnya"]},
+      "page_number_detected": {"type": ["integer", "null"]},
+      "header_context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["nama_subjek", "nomor_registrasi"],
+        "properties": {
+          "nama_subjek": {"type": ["string", "null"]},
+          "nomor_registrasi": {"type": ["string", "null"]}
+        }
+      },
+      "extracted_records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tanggal_periksa", "keluhan", "tekanan_darah", "berat_badan_kg", "tindakan_dan_terapi", "pemeriksa", "field_flags"],
+          "properties": {
+            "tanggal_periksa": {"type": ["string", "null"], "description": "Format YYYY-MM-DD"},
+            "keluhan": {"type": ["string", "null"]},
+            "tekanan_darah": {"type": ["string", "null"], "description": "Format sistolik/diastolik"},
+            "berat_badan_kg": {"type": ["number", "null"]},
+            "tindakan_dan_terapi": {"type": ["string", "null"]},
+            "pemeriksa": {"type": ["string", "null"]},
+            "field_flags": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    }
+  },
+  "validation_rules": [
+    {"path": "header_context.nama_subjek", "rule": "required"},
+    {"path": "header_context.nomor_registrasi", "rule": "regex", "pattern": "^REG-\\d{4}-\\d{4}$"},
+    {"path": "extracted_records[].tanggal_periksa", "rule": "date", "format": "%Y-%m-%d", "required": true},
+    {"path": "extracted_records[].tekanan_darah", "rule": "blood_pressure", "systolic": [70, 250], "diastolic": [40, 150]},
+    {"path": "extracted_records[].berat_badan_kg", "rule": "range", "min": 2, "max": 250},
+    {"path": "extracted_records[].pemeriksa", "rule": "required"}
+  ],
+  "free_text_fields": ["extracted_records[].keluhan", "extracted_records[].tindakan_dan_terapi"]
+}

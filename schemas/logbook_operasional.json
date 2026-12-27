@@ -1,0 +1,51 @@
+{
+  "project_id": "proj_logbook_lapangan",
+  "project_name": "Logbook Operasional / Catatan Harian Teknisi Lapangan",
+  "schema_version": "1.0.0",
+  "allowed_document_types": ["logbook_harian_teknisi", "lainnya"],
+  "domain_instructions": "Halaman berisi tabel catatan harian teknisi: jam, aktivitas/temuan, status, tindak lanjut, dan paraf. Jam ditulis format 24 jam (HH:MM). Status biasanya salah satu dari: Normal, Selesai, Proses, Rusak, Perlu Tindak Lanjut. Paraf berupa coretan tanda tangan kecil; isi true jika ada coretan, false jika kosong. Satuan seperti °C, kV, A, bar harus dipertahankan apa adanya.",
+  "lora_adapter": null,
+  "output_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["document_type", "page_number_detected", "header_context", "extracted_records"],
+    "properties": {
+      "document_type": {"type": "string", "enum": ["logbook_harian_teknisi", "lainnya"]},
+      "page_number_detected": {"type": ["integer", "null"]},
+      "header_context": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tanggal", "lokasi_atau_unit", "petugas_piket"],
+        "properties": {
+          "tanggal": {"type": ["string", "null"], "description": "Format YYYY-MM-DD"},
+          "lokasi_atau_unit": {"type": ["string", "null"]},
+          "petugas_piket": {"type": ["string", "null"]}
+        }
+      },
+      "extracted_records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["jam", "aktivitas_atau_temuan", "status", "tindak_lanjut", "paraf", "field_flags"],
+          "properties": {
+            "jam": {"type": ["string", "null"], "description": "Format HH:MM"},
+            "aktivitas_atau_temuan": {"type": ["string", "null"]},
+            "status": {"type": ["string", "null"]},
+            "tindak_lanjut": {"type": ["string", "null"]},
+            "paraf": {"type": ["boolean", "null"]},
+            "field_flags": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    }
+  },
+  "validation_rules": [
+    {"path": "header_context.tanggal", "rule": "date", "format": "%Y-%m-%d", "required": true},
+    {"path": "header_context.petugas_piket", "rule": "required"},
+    {"path": "extracted_records[].jam", "rule": "regex", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"},
+    {"path": "extracted_records[].status", "rule": "enum", "values": ["Normal", "Selesai", "Proses", "Rusak", "Perlu Tindak Lanjut"], "severity": "warning"},
+    {"path": "extracted_records[].aktivitas_atau_temuan", "rule": "required"}
+  ],
+  "free_text_fields": ["extracted_records[].aktivitas_atau_temuan", "extracted_records[].tindak_lanjut", "header_context.lokasi_atau_unit"]
+}

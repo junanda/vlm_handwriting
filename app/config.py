@@ -1,0 +1,57 @@
+"""Runtime settings, read from environment variables.
+
+The same code runs against mlx-vlm (macOS), vLLM or llama.cpp/Ollama (Ubuntu):
+only these variables change between environments.
+"""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _bool(name: str, default: str) -> bool:
+    return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass(frozen=True)
+class Settings:
+    vlm_base_url: str = field(default_factory=lambda: os.getenv("VLM_BASE_URL", "http://127.0.0.1:8000/v1"))
+    vlm_api_key: str = field(default_factory=lambda: os.getenv("VLM_API_KEY", "local"))
+    # Alias served by the runtime (vLLM --served-model-name) or a model path (mlx-vlm loads it on demand).
+    vlm_model: str = field(default_factory=lambda: os.getenv("VLM_MODEL", "mlx-community/Qwen3-VL-4B-Instruct-4bit"))
+    vlm_max_tokens: int = field(default_factory=lambda: int(os.getenv("VLM_MAX_TOKENS", "4096")))
+    vlm_timeout_s: float = field(default_factory=lambda: float(os.getenv("VLM_TIMEOUT_S", "600")))
+    # Runtime supports response_format={"type": "json_schema"} (mlx-vlm >= 0.8, vLLM, llama.cpp, Ollama).
+    vlm_json_schema: bool = field(default_factory=lambda: _bool("VLM_JSON_SCHEMA", "1"))
+    vlm_logprobs: bool = field(default_factory=lambda: _bool("VLM_LOGPROBS", "1"))
+    img_max_side: int = field(default_factory=lambda: int(os.getenv("IMG_MAX_SIDE", "1600")))
+    schemas_dir: Path = field(default_factory=lambda: Path(os.getenv("SCHEMAS_DIR", ROOT / "schemas")))
+
+    # Upload, queue and worker (brief D.4a). Defaults match docker-compose.yml for development.
+    amqp_url: str = field(default_factory=lambda: os.getenv("AMQP_URL", "amqp://ocr:ocr@127.0.0.1:5673/"))
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "postgresql://ocr:ocr@127.0.0.1:5433/ocr"))
+    queue_name: str = field(default_factory=lambda: os.getenv("QUEUE_NAME", "ocr.pages"))
+    # Delayed retries go through one TTL queue per step; the page waits in the first step >= its delay.
+    retry_steps_s: tuple[int, ...] = field(default_factory=lambda: tuple(
+        int(x) for x in os.getenv("RETRY_STEPS_S", "30,60,120,300,600").split(",")))
+    upload_dir: Path = field(default_factory=lambda: Path(os.getenv("UPLOAD_DIR", ROOT / "uploads/pages")))
+    max_upload_mb: float = field(default_factory=lambda: float(os.getenv("MAX_UPLOAD_MB", "25")))
+    # Empty disables auth, for local development only.
+    api_token: str = field(default_factory=lambda: os.getenv("API_TOKEN", ""))
+    # Pages processed at once (RabbitMQ prefetch). GPU with vLLM: 2-4. CPU or Mac: 1.
+    worker_max_jobs: int = field(default_factory=lambda: int(os.getenv("WORKER_MAX_JOBS", "1")))
+    # Limit for one page, all model calls included. A page past it goes to manual review.
+    page_timeout_s: float = field(default_factory=lambda: float(os.getenv("PAGE_TIMEOUT_S", "900")))
+    # Tries for errors caused by the page itself (unreadable file, bug).
+    max_tries: int = field(default_factory=lambda: int(os.getenv("JOB_MAX_TRIES", "3")))
+    # How long to keep retrying while the inference server is unreachable before failing the page.
+    runtime_wait_h: float = field(default_factory=lambda: float(os.getenv("RUNTIME_WAIT_H", "24")))
+    # "HH:MM-HH:MM", may cross midnight ("19:00-06:00"). The worker only consumes inside it;
+    # uploads are accepted at any time. Empty means process on arrival.
+    schedule_window: str = field(default_factory=lambda: os.getenv("SCHEDULE_WINDOW", ""))
+
+
+def get_settings() -> Settings:
+    return Settings()

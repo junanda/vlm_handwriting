@@ -1,0 +1,19 @@
+# Fase 0 bake-off candidates (decision D1 in the brief).
+# mode: vlm | two_stage | glm_ie
+variants:
+  qwen3vl-4b:
+    mode: vlm
+    model: mlx-community/Qwen3-VL-4B-Instruct-4bit
+  qwen25vl-7b:
+    mode: vlm
+    model: mlx-community/Qwen2.5-VL-7B-Instruct-4bit
+  glmocr+qwen3vl-4b:          # Pola 2: GLM-OCR reads text, Qwen3-VL-4B (text-only) fills the schema
+    mode: two_stage
+    ocr_model: mlx-community/GLM-OCR-8bit
+    text_model: mlx-community/Qwen3-VL-4B-Instruct-4bit
+  glmocr-ie:                  # GLM-OCR's own information-extraction prompt (single stage, lightest)
+    mode: glm_ie
+    model: mlx-community/GLM-OCR-8bit
+
+# Longest image side in pixels (controls image token count / speed).
+sizes: [1280, 1800]

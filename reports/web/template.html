@@ -1,0 +1,729 @@
+<title>Bake-off OCR Tulisan Tangan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~72ch) for prose; figures and tables break out to a wider 1080px track.
+   Lab-notebook feel: cool paper, ink-blue accent, monospace for every measured number. */
+:root {
+  --bg: #f5f7fa; --surface: #ffffff; --fg: #18202b; --muted: #5a6575; --hair: #e3e8ef; --axis: #c3cad4;
+  --accent: #2346a0; --accent-soft: #e6ecf9;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --good-ink: #006c10; --crit-ink: #b22a2b;
+  --heat-0: #f2f6fc; --heat-1: #cce3fd; --heat-2: #84b9f3; --heat-3: #338ced; --heat-4: #1b64be;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1319; --surface: #171c24; --fg: #e8ecf2; --muted: #9aa5b5; --hair: #2a313c; --axis: #475061;
+  --accent: #8fa8ee; --accent-soft: #1d2740;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  --good-ink: #53c556; --crit-ink: #f07474;
+  --heat-0: #1a2130; --heat-1: #173a66; --heat-2: #1b64be; --heat-3: #338ced; --heat-4: #84b9f3;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1319; --surface: #171c24; --fg: #e8ecf2; --muted: #9aa5b5; --hair: #2a313c; --axis: #475061;
+  --accent: #8fa8ee; --accent-soft: #1d2740;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  --good-ink: #53c556; --crit-ink: #f07474;
+  --heat-0: #1a2130; --heat-1: #173a66; --heat-2: #1b64be; --heat-3: #338ced; --heat-4: #84b9f3;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--f-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.prose { max-width: 72ch; }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; font-weight: 600; }
+h3 { font-size: 1.05rem; font-weight: 600; }
+p { margin: 0; }
+.eyebrow { font: 500 0.72rem/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.mono, .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+a { color: var(--accent); }
+section { display: grid; gap: 18px; padding-block: 40px; border-top: 1px solid var(--hair); }
+header { display: grid; gap: 16px; padding-bottom: 32px; }
+.lede { font-size: 1.08rem; color: var(--fg); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 0.85rem; }
+.meta span b { color: var(--fg); font-weight: 500; }
+
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.finding { background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; padding: 16px; display: grid; gap: 6px; align-content: start; }
+.finding .big { font: 600 1.6rem/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.finding p { color: var(--muted); font-size: 0.88rem; }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+figcaption { color: var(--muted); font-size: 0.86rem; max-width: 80ch; }
+figure h3 { font-size: 1rem; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--muted); font: 11px var(--f-mono); }
+.chart .lbl { fill: var(--fg); font: 500 11.5px var(--f-body); }
+.chart .val { fill: var(--fg); font: 500 11px var(--f-mono); }
+.grid line { stroke: var(--hair); }
+.axisline { stroke: var(--axis); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font: 12px/1.45 var(--f-body);
+  padding: 7px 9px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); z-index: 5; }
+.tip b { font-weight: 600; }
+.hit { fill: transparent; cursor: default; }
+.hit:hover + .mark, .mark.on { opacity: 0.8; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--hair); vertical-align: top; }
+th { font: 500 0.72rem/1.3 var(--f-mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
+td.n, th.n { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
+.heat td.n { color: var(--fg); }
+
+.arch { overflow-x: auto; }
+.arch svg { min-width: 860px; width: 100%; height: auto; display: block; color: var(--fg); }
+.arch .zone { fill: none; stroke: var(--hair); stroke-width: 1.5; }
+.arch .box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
+.arch .boxa { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+.arch .t { fill: currentColor; font: 600 12.5px var(--f-body); }
+.arch .s { fill: var(--muted); font: 11px var(--f-mono); }
+.arch .z { fill: var(--muted); font: 500 11px var(--f-mono); letter-spacing: 0.06em; }
+.arch .e { fill: var(--muted); font: italic 11px var(--f-body); }
+.arch .ln { stroke: currentColor; stroke-width: 1.3; fill: none; }
+.arch .dash { stroke-dasharray: 5 4; }
+.arch .g { fill: var(--good); } .arch .w { fill: var(--warn); }
+
+.bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.band { border: 1px solid var(--hair); border-radius: 8px; padding: 14px; background: var(--surface); display: grid; gap: 6px; align-content: start; }
+.band .tag { display: inline-flex; align-items: center; gap: 7px; font: 600 0.8rem var(--f-mono); }
+.band .dot { width: 10px; height: 10px; border-radius: 50%; }
+.band p { font-size: 0.88rem; color: var(--muted); }
+.models { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.model { background: var(--surface); border: 1px solid var(--hair); border-radius: 8px; padding: 16px; display: grid; gap: 8px; align-content: start; }
+.model h3 { display: flex; align-items: center; gap: 8px; }
+.model ul { margin: 0; padding-left: 18px; font-size: 0.88rem; color: var(--muted); display: grid; gap: 4px; }
+.verdict { font: 500 0.75rem var(--f-mono); color: var(--accent); }
+ol.recs { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+ol.recs li { padding-left: 4px; }
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+code { font: 0.86em var(--f-mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.note { color: var(--muted); font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">Fase 0 · laporan pengujian · <span id="gen"></span></span>
+  <h1>Bake-off OCR Tulisan Tangan</h1>
+  <p class="lede prose">Tiga model vision-language lokal diuji membaca 55 halaman dokumen berbahasa Indonesia (10 di antaranya tulisan tangan) dari dataset Kaggle Appen. Diukur akurasi, kecepatan, ukuran, dan seberapa bisa dipercaya nilai confidence tiap model, sebagai dasar ambang <i>human-in-the-loop</i> (HITL).</p>
+  <div class="meta">
+    <span>Mesin <b>MacBook Pro M1 Pro 32 GB</b></span>
+    <span>Server <b>mlx-vlm 0.8.6</b>, offline</span>
+    <span>Gambar <b>maks. 1600 px</b>, temperature 0</span>
+    <span>Data <b id="m-data"></b></span>
+  </div>
+  <div class="findings" id="findings"></div>
+</header>
+
+<section id="arsitektur">
+  <span class="eyebrow">01 · Arsitektur</span>
+  <h2>Alur dokumen dari lapangan sampai data tervalidasi</h2>
+  <p class="prose">Arsitektur terpusat (keputusan D5): petugas memotret di lapangan tanpa perlu sinyal, foto dikirim saat ada koneksi, dan semua inferensi berjalan di satu server lokal. Gerbang confidence di akhir pipeline memutuskan halaman mana yang langsung masuk database dan mana yang dikirim ke reviewer manusia.</p>
+  <figure class="arch">
+    <svg viewBox="0 0 1100 560" role="img" aria-label="Arsitektur: PWA offline mengirim foto lewat relay VPS ke server pusat; API menaruh tugas di antrean RabbitMQ; worker memanggil server inferensi untuk OCR dan pemetaan skema; validator dan gerbang confidence mengirim halaman ke database atau ke reviewer HITL, dan koreksi reviewer menjadi dataset LoRA.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+      </defs>
+      <!-- zones -->
+      <rect class="zone" x="10" y="20" width="220" height="520" rx="10"/>
+      <text class="z" x="24" y="44">LAPANGAN · OFFLINE-FIRST</text>
+      <rect class="zone" x="244" y="20" width="150" height="520" rx="10"/>
+      <text class="z" x="258" y="44">JARINGAN</text>
+      <rect class="zone" x="408" y="20" width="682" height="520" rx="10"/>
+      <text class="z" x="422" y="44">SERVER PUSAT · UBUNTU · TANPA CLOUD AI</text>
+
+      <!-- field -->
+      <rect class="box" x="30" y="70" width="180" height="62" rx="7"/>
+      <text class="t" x="44" y="96">PWA capture</text><text class="s" x="44" y="116">iPad / Android</text>
+      <rect class="box" x="30" y="190" width="180" height="76" rx="7"/>
+      <text class="t" x="44" y="216">Antrean lokal</text><text class="s" x="44" y="236">IndexedDB + kompresi</text><text class="s" x="44" y="252">ID unik per foto</text>
+      <line class="ln" x1="120" y1="132" x2="120" y2="186" marker-end="url(#ar)"/>
+      <text class="e" x="128" y="164">simpan foto</text>
+
+      <!-- network -->
+      <rect class="box" x="258" y="190" width="122" height="76" rx="7"/>
+      <text class="t" x="270" y="216">Relay VPS</text><text class="s" x="270" y="236">WireGuard</text><text class="s" x="270" y="252">TLS di server</text>
+      <line class="ln" x1="210" y1="228" x2="254" y2="228" marker-end="url(#ar)"/>
+      <text class="e" x="214" y="296">unggah tus</text><text class="e" x="214" y="310">(lanjut otomatis</text><text class="e" x="214" y="324">saat ada sinyal)</text>
+
+      <!-- server row 1 -->
+      <rect class="box" x="428" y="190" width="130" height="76" rx="7"/>
+      <text class="t" x="442" y="216">API</text><text class="s" x="442" y="236">FastAPI</text><text class="s" x="442" y="252">simpan foto</text>
+      <line class="ln" x1="380" y1="228" x2="424" y2="228" marker-end="url(#ar)"/>
+      <rect class="box" x="588" y="190" width="130" height="76" rx="7"/>
+      <text class="t" x="602" y="216">Antrean</text><text class="s" x="602" y="236">RabbitMQ</text><text class="s" x="602" y="252">prioritas, ack</text>
+      <line class="ln" x1="558" y1="228" x2="584" y2="228" marker-end="url(#ar)"/>
+      <rect class="box" x="748" y="190" width="130" height="76" rx="7"/>
+      <text class="t" x="762" y="216">Worker</text><text class="s" x="762" y="236">pipeline.py</text><text class="s" x="762" y="252">1 halaman / job</text>
+      <line class="ln" x1="718" y1="228" x2="744" y2="228" marker-end="url(#ar)"/>
+
+      <!-- inference -->
+      <rect class="boxa" x="908" y="64" width="166" height="202" rx="7"/>
+      <text class="t" x="922" y="90">Server inferensi</text>
+      <text class="s" x="922" y="110">OpenAI-compatible API</text>
+      <text class="s" x="922" y="134">GPU: vLLM</text>
+      <text class="s" x="922" y="152">CPU: llama.cpp</text>
+      <text class="s" x="922" y="170">Dev Mac: mlx-vlm</text>
+      <line class="ln" x1="922" y1="184" x2="1060" y2="184" style="stroke: var(--hair)"/>
+      <text class="s" x="922" y="204">GLM-OCR · 1,1 B</text>
+      <text class="s" x="922" y="222">Qwen3-VL-4B · 4,4 B</text>
+      <text class="s" x="922" y="240">+ adapter LoRA/proyek</text>
+      <line class="ln" x1="878" y1="214" x2="904" y2="214" marker-end="url(#ar)"/>
+      <line class="ln" x1="904" y1="244" x2="882" y2="244" marker-end="url(#ar)"/>
+      <text class="e" x="806" y="180">/v1/chat</text>
+
+      <!-- pipeline steps -->
+      <text class="z" x="428" y="316">DI DALAM WORKER</text>
+      <rect class="box" x="428" y="330" width="146" height="62" rx="7"/>
+      <text class="t" x="440" y="354">1 · Siapkan gambar</text><text class="s" x="440" y="374">EXIF, resize, HEIC</text>
+      <rect class="box" x="592" y="330" width="146" height="62" rx="7"/>
+      <text class="t" x="604" y="354">2 · Baca teks</text><text class="s" x="604" y="374">GLM-OCR + logprob</text>
+      <rect class="box" x="756" y="330" width="146" height="62" rx="7"/>
+      <text class="t" x="768" y="354">3 · Isi skema</text><text class="s" x="768" y="374">JSON schema proyek</text>
+      <rect class="boxa" x="920" y="330" width="154" height="62" rx="7"/>
+      <text class="t" x="932" y="354">4 · Gerbang HITL</text><text class="s" x="932" y="374">aturan + confidence</text>
+      <line class="ln" x1="574" y1="361" x2="588" y2="361" marker-end="url(#ar)"/>
+      <line class="ln" x1="738" y1="361" x2="752" y2="361" marker-end="url(#ar)"/>
+      <line class="ln" x1="902" y1="361" x2="916" y2="361" marker-end="url(#ar)"/>
+
+      <!-- outcomes -->
+      <rect class="box" x="920" y="452" width="154" height="66" rx="7"/>
+      <text class="t" x="932" y="478">PostgreSQL</text><text class="s" x="932" y="498">envelope v2 + audit</text>
+      <line class="ln" x1="1010" y1="392" x2="1010" y2="448" marker-end="url(#ar)"/>
+      <circle class="g" cx="1022" cy="420" r="4"/><text class="e" x="1030" y="424">lolos</text>
+      <rect class="box" x="700" y="452" width="180" height="66" rx="7"/>
+      <text class="t" x="712" y="478">Review HITL (web)</text><text class="s" x="712" y="498">kata ragu disorot</text>
+      <path class="ln" d="M 950 392 L 950 420 L 790 420 L 790 448" marker-end="url(#ar)"/>
+      <circle class="w" cx="850" cy="410" r="4"/><text class="e" x="858" y="414">ragu</text>
+      <line class="ln" x1="880" y1="485" x2="916" y2="485" marker-end="url(#ar)"/>
+      <text class="e" x="900" y="444" text-anchor="middle">disetujui</text>
+      <rect class="box" x="428" y="452" width="210" height="66" rx="7"/>
+      <text class="t" x="440" y="478">Dataset koreksi</text><text class="s" x="440" y="498">bahan LoRA per proyek</text>
+      <line class="ln dash" x1="700" y1="485" x2="642" y2="485" marker-end="url(#ar)"/>
+      <text class="e" x="646" y="474">koreksi</text>
+    </svg>
+    <figcaption>Panah putus-putus: koreksi reviewer disimpan sebagai pasangan foto dan jawaban benar, bahan pelatihan adapter LoRA bila akurasi suatu proyek belum cukup (keputusan D7). Server inferensi diganti lewat <code>VLM_BASE_URL</code> saja; kode worker sama di Mac dan di Ubuntu.</figcaption>
+  </figure>
+</section>
+
+<section id="model">
+  <span class="eyebrow">02 · Model &amp; stack</span>
+  <h2>Ukuran model dan kebutuhan memori</h2>
+  <p class="prose">Jumlah parameter dihitung langsung dari header file bobot, ukuran file dari cache lokal, dan memori puncak dari footprint proses server selama 55 halaman (termasuk cache gambar dan KV). Semua angka ini untuk versi terkuantisasi yang dipakai di Mac.</p>
+  <div class="grid2">
+    <figure><h3>Ukuran file bobot (GB)</h3><div class="chart" id="c-disk"></div></figure>
+    <figure><h3>Memori puncak saat membaca (GB)</h3><div class="chart" id="c-mem"></div></figure>
+  </div>
+  <div class="tablewrap"><table id="t-models"></table></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Lapisan</th><th>Dev (MacBook M1)</th><th>Produksi (Ubuntu)</th><th>Catatan</th></tr></thead>
+    <tbody>
+      <tr><td>Server inferensi</td><td class="mono">mlx-vlm 0.8.6 · mlx 0.33</td><td class="mono">vLLM (GPU) / llama.cpp (CPU)</td><td>Sama-sama OpenAI-compatible, JSON schema terstruktur dan logprob</td></tr>
+      <tr><td>Klien &amp; pipeline</td><td class="mono" colspan="2">Python 3.13 · openai · pydantic · jsonschema · pillow-heif</td><td><code>app/</code> tidak berubah antar lingkungan</td></tr>
+      <tr><td>API &amp; antrean</td><td class="mono" colspan="2">FastAPI · RabbitMQ · PostgreSQL</td><td>Fase 1</td></tr>
+      <tr><td>Database</td><td class="mono" colspan="2">PostgreSQL</td><td>Envelope v2 + jejak audit review</td></tr>
+      <tr><td>Aplikasi lapangan</td><td class="mono" colspan="2">PWA (IndexedDB, tus) → Capacitor bila perlu</td><td>iPad dan Android dari satu kode</td></tr>
+      <tr><td>Evaluasi</td><td class="mono" colspan="2">rapidfuzz (CER, F1) · skrip <code>eval_kaggle_ocr.py</code>, <code>eval_confidence.py</code></td><td>Bisa diulang dengan data proyek</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="akurasi">
+  <span class="eyebrow">03 · Akurasi</span>
+  <h2>Seberapa benar teks yang dibaca</h2>
+  <p class="prose">Dataset ini hanya punya label teks per baris, jadi yang diukur adalah tahap membaca, belum pengisian skema. Word F1 tidak terpengaruh urutan baris; akurasi karakter (1 − CER) ikut turun bila model membaca kolom tabel dalam urutan berbeda.</p>
+  <figure>
+    <h3>Akurasi per subset</h3>
+    <div class="legend" id="lg-acc"></div>
+    <div class="chart" id="c-acc"></div>
+    <figcaption>Sumbu dimulai dari 80% agar selisih terlihat; titik, bukan batang, supaya panjang tidak menyesatkan. Akurasi karakter memakai median CER per halaman sehingga satu halaman gagal tidak menyeret rata-rata. Titik yang tampak hilang bertumpuk karena nilainya sama (Qwen3-VL-4B dan Qwen2.5-VL-7B sama-sama 98,8%).</figcaption>
+  </figure>
+  <figure>
+    <h3>Word F1 per kategori dokumen</h3>
+    <div class="tablewrap heat"><table id="t-heat"></table></div>
+    <figcaption>Dua baris teratas adalah tulisan tangan. Warna makin kuat berarti makin akurat. Formulir (FORMS) paling mirip logbook dan rekam medis.</figcaption>
+  </figure>
+</section>
+
+<section id="kecepatan">
+  <span class="eyebrow">04 · Kecepatan</span>
+  <h2>Waktu baca per halaman</h2>
+  <figure>
+    <h3>Detik per halaman (rata-rata, setelah warmup)</h3>
+    <div class="legend" id="lg-speed"></div>
+    <div class="chart" id="c-speed"></div>
+    <figcaption id="cap-speed"></figcaption>
+  </figure>
+</section>
+
+<section id="confidence">
+  <span class="eyebrow">05 · Confidence &amp; HITL</span>
+  <h2>Bisakah confidence model dipakai untuk memilih halaman yang dicek manusia?</h2>
+  <div class="prose" style="display:grid;gap:12px">
+    <p>Setiap token yang ditulis model punya probabilitas. Confidence sebuah <b>kata</b> diambil dari token paling ragu di kata itu. Lalu setiap kata dicocokkan dengan label: benar atau salah. Model yang confidence-nya berguna akan memberi nilai rendah tepat pada kata yang salah.</p>
+    <p id="conf-lede"></p>
+  </div>
+  <div class="grid2">
+    <figure>
+      <h3>Trade-off ambang (tulisan tangan)</h3>
+      <div class="legend" id="lg-trade"></div>
+      <div class="chart" id="c-trade"></div>
+      <figcaption>Tiap titik adalah satu ambang. Sumbu X: berapa persen kata yang dikirim ke manusia. Sumbu Y: berapa persen kesalahan model yang ikut tertangkap. Kurva yang naik cepat di kiri berarti confidence model itu informatif.</figcaption>
+    </figure>
+    <figure>
+      <h3>Akurasi kata per rentang confidence (semua dokumen)</h3>
+      <div class="legend" id="lg-cal"></div>
+      <div class="chart" id="c-cal"></div>
+      <figcaption>Model yang terkalibrasi baik: makin tinggi confidence, makin tinggi akurasinya. Rentang berisi kurang dari 5 kata tidak digambar; arahkan kursor untuk jumlah kata.</figcaption>
+    </figure>
+  </div>
+  <figure>
+    <h3>Sinyal HITL: kesalahan yang tertangkap vs kata yang harus dicek (tulisan tangan)</h3>
+    <div class="legend"><span><i style="background:var(--accent)"></i>kesalahan tertangkap</span><span><i style="background:var(--axis)"></i>kata dikirim ke reviewer</span></div>
+    <div class="grid2" id="c-sig"></div>
+    <figcaption>"Beda dengan model kedua": kata dari model utama tidak muncul di bacaan model lain untuk halaman yang sama. Pola 2 sudah menjalankan GLM-OCR dan Qwen3-VL-4B, jadi sinyal ini hampir gratis. Kesalahan yang tetap lolos kebanyakan bukan salah baca: "tujuan" sebenarnya benar (labelnya memakai huruf Cyrillic), "yong"/"basa" adalah huruf <i>a</i> penulis yang memang berbentuk <i>o</i>, dan kedua model sepakat.</figcaption>
+  </figure>
+  <div class="tablewrap"><table id="t-conf"></table></div>
+  <div class="tablewrap"><table id="t-wrong"></table></div>
+
+  <h3 style="margin-top:8px">Usulan gerbang HITL</h3>
+  <p class="prose" id="hitl-lede"></p>
+  <div class="bands" id="bands"></div>
+</section>
+
+<section id="model-notes">
+  <span class="eyebrow">06 · Alasan</span>
+  <h2>Peran tiap model</h2>
+  <div class="models" id="model-cards"></div>
+</section>
+
+<section id="deployment">
+  <span class="eyebrow">07 · Deployment</span>
+  <h2>Satu model atau dua model?</h2>
+  <p class="prose">GLM-OCR tidak bisa berdiri sendiri: model ini hanya membaca teks, dan saat diminta langsung mengisi skema, 0% JSON-nya valid. Qwen2.5-VL-7B tidak sepadan dengan biayanya. Jadi pilihan nyatanya adalah Qwen3-VL-4B sendirian, atau GLM-OCR yang membaca ditambah Qwen3-VL-4B yang mengisi skema.</p>
+  <figure class="arch">
+    <svg viewBox="0 0 1060 300" role="img" aria-label="Perbandingan alur: satu model membaca dan mengisi skema dalam satu panggilan; dua model memisahkan pembacaan oleh GLM-OCR dan pengisian skema oleh Qwen3-VL-4B, dengan pembacaan kedua oleh Qwen3-VL-4B sebagai pembanding untuk gerbang HITL.">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <text class="z" x="10" y="22">1 MODEL · POLA 1</text>
+      <rect class="box" x="10" y="36" width="110" height="52" rx="7"/><text class="t" x="24" y="66">Foto</text>
+      <rect class="box" x="170" y="36" width="250" height="52" rx="7"/><text class="t" x="184" y="58">Qwen3-VL-4B</text><text class="s" x="184" y="76">baca + isi skema, 1 panggilan</text>
+      <rect class="box" x="470" y="36" width="150" height="52" rx="7"/><text class="t" x="484" y="58">JSON skema</text><text class="s" x="484" y="76">+ logprob</text>
+      <rect class="boxa" x="840" y="36" width="210" height="52" rx="7"/><text class="t" x="854" y="58">Gerbang HITL</text><text class="s" x="854" y="76">validator + confidence</text>
+      <line class="ln" x1="120" y1="62" x2="166" y2="62" marker-end="url(#ar2)"/>
+      <line class="ln" x1="420" y1="62" x2="466" y2="62" marker-end="url(#ar2)"/>
+      <line class="ln" x1="620" y1="62" x2="836" y2="62" marker-end="url(#ar2)"/>
+      <text class="e" x="660" y="54">±59% salah tertangkap</text>
+
+      <text class="z" x="10" y="136">2 MODEL · POLA 2 ⭐</text>
+      <rect class="box" x="10" y="150" width="110" height="52" rx="7"/><text class="t" x="24" y="180">Foto</text>
+      <rect class="box" x="170" y="150" width="250" height="52" rx="7"/><text class="t" x="184" y="172">GLM-OCR</text><text class="s" x="184" y="190">baca teks · formulir 98% F1</text>
+      <rect class="box" x="470" y="150" width="150" height="52" rx="7"/><text class="t" x="484" y="172">Teks + logprob</text><text class="s" x="484" y="190">per kata</text>
+      <rect class="box" x="660" y="150" width="140" height="52" rx="7"/><text class="t" x="674" y="172">Qwen3-VL-4B</text><text class="s" x="674" y="190">teks → JSON</text>
+      <rect class="boxa" x="840" y="150" width="210" height="52" rx="7"/><text class="t" x="854" y="172">Gerbang HITL</text><text class="s" x="854" y="190">validator + conf + beda?</text>
+      <line class="ln" x1="120" y1="176" x2="166" y2="176" marker-end="url(#ar2)"/>
+      <line class="ln" x1="420" y1="176" x2="466" y2="176" marker-end="url(#ar2)"/>
+      <line class="ln" x1="620" y1="176" x2="656" y2="176" marker-end="url(#ar2)"/>
+      <line class="ln" x1="800" y1="176" x2="836" y2="176" marker-end="url(#ar2)"/>
+      <rect class="box" x="170" y="236" width="250" height="52" rx="7" style="stroke-dasharray:5 4"/><text class="t" x="184" y="258">Qwen3-VL-4B membaca foto</text><text class="s" x="184" y="276">pembanding · profil kesehatan</text>
+      <path class="ln dash" d="M 65 202 L 65 262 L 166 262" marker-end="url(#ar2)"/>
+      <path class="ln dash" d="M 420 262 L 945 262 L 945 206" marker-end="url(#ar2)"/>
+      <text class="e" x="600" y="254">kata yang berbeda disorot · +7 s/hal</text>
+      <text class="e" x="954" y="226">±85% salah tertangkap</text>
+    </svg>
+    <figcaption>Perbedaannya ada di dua tempat: GLM-OCR yang khusus dokumen jauh lebih akurat di formulir, dan pembacaan kedua memberi gerbang HITL pembanding yang menangkap kesalahan yang dibaca model dengan yakin.</figcaption>
+  </figure>
+  <div class="tablewrap"><table>
+    <thead><tr><th></th><th>1 model: Qwen3-VL-4B</th><th>2 model: GLM-OCR + Qwen3-VL-4B ⭐</th></tr></thead>
+    <tbody>
+      <tr><td>CER median tulisan tangan</td><td class="mono">1,2%</td><td class="mono">2,7% (setara)</td></tr>
+      <tr><td>Word F1 formulir</td><td class="mono">85%</td><td class="mono"><b>98%</b></td></tr>
+      <tr><td>Kesalahan tertangkap untuk HITL</td><td class="mono">±59% (confidence saja)</td><td class="mono"><b>±85%</b> (confidence + pembanding)</td></tr>
+      <tr><td>Detik/halaman di M1 (diukur)</td><td class="mono">±14–21</td><td class="mono">±14–20; +7 untuk profil kesehatan</td></tr>
+      <tr><td>Memori di Mac (diukur)</td><td class="mono">5,8 GB</td><td class="mono">4,3 + 5,8 ≈ 10 GB</td></tr>
+      <tr><td>Operasional</td><td>Satu proses inferensi</td><td>Dua proses inferensi</td></tr>
+      <tr><td>Cocok untuk</td><td>Anggaran minimum, demo, dokumen sederhana</td><td>Formulir terstruktur dan data kesehatan</td></tr>
+    </tbody>
+  </table></div>
+
+  <figure>
+    <h3>Perkiraan memori GPU di server produksi (vLLM)</h3>
+    <div class="legend"><span><i style="background:var(--s1)"></i>GLM-OCR</span><span><i style="background:var(--s2)"></i>Qwen3-VL-4B</span><span><i style="background:var(--axis)"></i>cache gambar dan KV</span></div>
+    <div class="chart" id="c-gpu"></div>
+    <figcaption>Di produksi vLLM memakai versi GPU dari model yang sama, bukan versi MLX: Qwen3-VL-4B BF16 resmi ±8,9 GB atau FP8/AWQ ±4 GB, GLM-OCR BF16 ±2,2 GB, ditambah ±3 GB cache per model. Ini perkiraan, belum diukur di GPU. Garis vertikal menandai kapasitas kartu 12, 16, dan 24 GB.</figcaption>
+  </figure>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Server Ubuntu</th><th>1 model</th><th>2 model ⭐</th></tr></thead>
+    <tbody>
+      <tr><td>GPU minimum</td><td>12 GB (RTX 3060 12GB / RTX 4070), Qwen3 FP8/AWQ</td><td><b>16 GB</b> (RTX 4060 Ti / 5060 Ti 16GB, RTX 4070 Ti Super, RTX A4000), Qwen3 FP8/AWQ</td></tr>
+      <tr><td>GPU nyaman</td><td>16 GB, Qwen3 BF16</td><td>24 GB (RTX 3090 bekas / RTX 4090 / L4), keduanya BF16</td></tr>
+      <tr><td>CPU</td><td>6–8 core</td><td>8–12 core</td></tr>
+      <tr><td>RAM</td><td>32 GB</td><td>32 GB minimum, 64 GB nyaman</td></tr>
+      <tr><td>Disk</td><td>NVMe 512 GB, LUKS</td><td>NVMe 1 TB, LUKS</td></tr>
+      <tr><td>Daya</td><td>UPS ≥1000 VA, BIOS auto power-on</td><td>UPS ≥1500 VA, BIOS auto power-on</td></tr>
+      <tr><td>Perkiraan biaya</td><td class="mono">±Rp15–20 jt</td><td class="mono">±Rp18–24 jt (16 GB) · ±Rp25–35 jt (24 GB)</td></tr>
+      <tr><td>Perkiraan detik/halaman di GPU</td><td class="mono">±3–6 (belum diukur)</td><td class="mono">±4–8 (belum diukur)</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="plain prose">
+    <li>Volume 200 halaman/hari kecil; M1 pun selesai dalam ±1 jam. Yang menentukan spesifikasi adalah memori GPU dan latensi per halaman.</li>
+    <li>Dua model di satu GPU berarti dua proses vLLM dengan pembagian memori, misalnya 0,30 untuk GLM-OCR dan 0,60 untuk Qwen3-VL-4B.</li>
+    <li>Tanpa GPU: satu model lewat llama.cpp diperkirakan ±1–2 menit/halaman (batch malam). Dukungan GLM-OCR di llama.cpp/Ollama perlu diverifikasi.</li>
+    <li>Alternatif: Mac mini M4 Pro 48 GB. Kedua model sudah terbukti jalan dengan kode yang sama, dayanya ±30–60 W, tetapi sistemnya bukan Ubuntu dan tidak bisa diupgrade.</li>
+    <li>Harga adalah perkiraan rakitan per Desember 2026 dan perlu dicek ulang.</li>
+  </ul>
+</section>
+
+<section id="antrean">
+  <span class="eyebrow">08 · Antrean</span>
+  <h2>Satu foto satu job, upload dipisah dari pemrosesan</h2>
+  <p class="prose">Server yang menerima upload tidak langsung menjalankan model. Foto yang sudah lengkap dicatat sebagai job di antrean, lalu worker mengambilnya saat ada slot kosong. Jadi seberapa banyak dan seberapa cepat foto masuk tidak menentukan beban server; yang menentukan adalah batas jumlah worker yang kita atur. Koneksi lambat hanya memperlambat upload, tidak membuat GPU menunggu. Alur ini sudah dikodekan di Fase 1 (<code>app/api.py</code>, <code>app/worker.py</code>) dengan RabbitMQ sebagai antrean dan PostgreSQL untuk status halaman.</p>
+  <figure class="arch">
+    <svg viewBox="0 0 1100 540" role="img" aria-label="Urutan satu foto: HP menyimpan foto lokal lalu mengunggah potongan lewat tus saat ada sinyal; API menyimpan file lengkap, membuat job di antrean RabbitMQ, dan langsung membalas diterima; worker mengambil job saat slot kosong, menjalankan OCR, skema dan gerbang HITL, lalu menyimpan status; HP mengecek status saat ada sinyal.">
+      <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <text class="z" x="100" y="28" text-anchor="middle">HP / IPAD</text>
+      <text class="z" x="380" y="28" text-anchor="middle">API · FASTAPI</text>
+      <text class="z" x="660" y="28" text-anchor="middle">ANTREAN · RABBITMQ</text>
+      <text class="z" x="940" y="28" text-anchor="middle">WORKER → GPU</text>
+      <line class="ln" x1="100" y1="40" x2="100" y2="525" style="stroke:var(--hair)"/>
+      <line class="ln" x1="380" y1="40" x2="380" y2="525" style="stroke:var(--hair)"/>
+      <line class="ln" x1="660" y1="40" x2="660" y2="525" style="stroke:var(--hair)"/>
+      <line class="ln" x1="940" y1="40" x2="940" y2="525" style="stroke:var(--hair)"/>
+
+      <rect class="box" x="25" y="52" width="150" height="50" rx="7"/>
+      <text class="t" x="39" y="73">Foto diambil</text><text class="s" x="39" y="91">kompres · IndexedDB</text>
+      <text class="e" x="100" y="126" text-anchor="middle">… menunggu sinyal …</text>
+
+      <rect class="box" x="305" y="140" width="150" height="50" rx="7"/>
+      <text class="t" x="319" y="161">Terima potongan</text><text class="s" x="319" y="179">bisa berjam-jam</text>
+      <line class="ln" x1="104" y1="165" x2="301" y2="165" marker-end="url(#ar3)"/>
+      <text class="e" x="200" y="157" text-anchor="middle">unggah potongan (tus)</text>
+      <text class="e" x="200" y="183" text-anchor="middle">putus? lanjut nanti</text>
+
+      <rect class="box" x="305" y="212" width="150" height="50" rx="7"/>
+      <text class="t" x="319" y="233">File lengkap</text><text class="s" x="319" y="251">disk + sha256</text>
+      <line class="ln" x1="455" y1="237" x2="581" y2="237" marker-end="url(#ar3)"/>
+      <text class="e" x="518" y="229" text-anchor="middle">job: id + profil</text>
+      <rect class="box" x="585" y="212" width="150" height="50" rx="7"/>
+      <text class="t" x="599" y="233">Job menunggu</text><text class="s" x="599" y="251">kesehatan dulu</text>
+
+      <line class="ln" x1="376" y1="290" x2="104" y2="290" marker-end="url(#ar3)"/>
+      <text class="e" x="240" y="282" text-anchor="middle">"diterima" · milidetik</text>
+
+      <rect class="box" x="850" y="300" width="180" height="62" rx="7"/>
+      <text class="t" x="864" y="321">Ambil job</text><text class="s" x="864" y="339">saat slot kosong</text><text class="s" x="864" y="355">GPU 2–4 · CPU/Mac 1</text>
+      <line class="ln" x1="664" y1="320" x2="846" y2="320" marker-end="url(#ar3)"/>
+      <text class="e" x="755" y="312" text-anchor="middle">ambil job berikutnya</text>
+
+      <rect class="boxa" x="850" y="380" width="180" height="62" rx="7"/>
+      <text class="t" x="864" y="401">OCR → skema → HITL</text><text class="s" x="864" y="419">batas waktu per job</text><text class="s" x="864" y="435">+ penjaga pengulangan</text>
+
+      <line class="ln" x1="936" y1="466" x2="384" y2="466" marker-end="url(#ar3)"/>
+      <text class="e" x="800" y="458" text-anchor="middle">simpan hasil + status</text>
+      <line class="ln dash" x1="104" y1="502" x2="376" y2="502" marker-start="url(#ar3)" marker-end="url(#ar3)"/>
+      <text class="e" x="240" y="494" text-anchor="middle">cek status saat ada sinyal</text>
+    </svg>
+    <figcaption>Waktu mengalir ke bawah. HP tidak menunggu hasil: balasan "diterima" datang begitu file lengkap, dan status (selesai atau perlu review) diambil berikutnya saat ada sinyal. Antrean hanya menyimpan ID job; fotonya tetap di disk server.</figcaption>
+  </figure>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Situasi</th><th>Yang terjadi</th></tr></thead>
+    <tbody>
+      <tr><td>Koneksi lambat</td><td>Hanya upload yang lambat. Upload dipotong kecil dan bisa dilanjutkan (tus), jadi putus di tengah tidak mengulang dari awal. Worker baru bekerja setelah file lengkap.</td></tr>
+      <tr><td>100 foto masuk sekaligus</td><td>Semua langsung "diterima" dan antrean memanjang. Worker tetap memproses sesuai batas; yang bertambah hanya waktu tunggu, bukan beban server.</td></tr>
+      <tr><td>Satu foto</td><td>Langsung diproses kalau antrean kosong, beberapa detik di GPU.</td></tr>
+      <tr><td>Foto terkirim dua kali</td><td>ID unik dari HP + hash sha256 file; job ganda diabaikan.</td></tr>
+      <tr><td>Model mengulang teks</td><td>Batas waktu per job dan <code>max_tokens</code> menghentikannya. Halaman masuk jalur merah HITL tanpa menahan job lain.</td></tr>
+      <tr><td>Server mati atau restart</td><td>Antrean RabbitMQ durable, status di PostgreSQL; job dilanjutkan setelah server hidup.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>200 foto datang bersamaan</th><th>Detik/halaman</th><th>Antrean habis dalam</th></tr></thead>
+    <tbody>
+      <tr><td>GPU 16 GB, 2–4 job paralel (perkiraan)</td><td class="mono">±4–8</td><td class="mono">±5–15 menit</td></tr>
+      <tr><td>Mac M1, 1 job (diukur)</td><td class="mono">±14–20</td><td class="mono">±50–65 menit</td></tr>
+      <tr><td>Mini PC tanpa GPU, 1 job (perkiraan)</td><td class="mono">±60–120</td><td class="mono">±3–7 jam, cocok malam hari</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="plain prose">
+    <li><b>Default: diproses saat datang</b>, dengan batas job paralel: GPU 2–4, CPU atau Mac 1.</li>
+    <li><b>Prioritas:</b> profil kesehatan lebih dulu, logbook dan notulensi menyusul.</li>
+    <li><b>Mode jadwal (opsional)</b> untuk server tanpa GPU: job diterima kapan saja, diproses pada jam tertentu, misalnya malam hari.</li>
+    <li><b>Kompresi di HP</b> (sisi terpanjang ±1600–2000 px, JPEG) mengurangi data upload sekaligus kerja server.</li>
+  </ul>
+</section>
+
+<section id="rekomendasi">
+  <span class="eyebrow">09 · Rekomendasi</span>
+  <h2>Untuk diputuskan pemilik proyek</h2>
+  <ol class="recs prose" id="recs"></ol>
+  <h3 style="margin-top:12px">Keterbatasan</h3>
+  <ul class="plain prose">
+    <li>Hanya 10 halaman tulisan tangan. Selisih di bawah ±3% antarmodel belum bermakna secara statistik, dan jumlah kata salah per model kecil sehingga ambang confidence di sini adalah titik awal, bukan nilai final.</li>
+    <li>Tulisan tangannya rapi (catatan siswa, papan menu), bukan formulir lapangan yang ditulis tergesa-gesa.</li>
+    <li>Label dataset mengandung huruf kembar Unicode (mis. п Cyrillic) dan mengikuti ejaan yang dimaksud, bukan bentuk huruf; sebagian "kesalahan" model sebenarnya bacaan yang wajar.</li>
+    <li>Pengisian skema JSON belum diuji; menunggu 30–45 foto dummy di <code>dataset/fase0/</code>.</li>
+    <li>Waktu diukur di Mac dev, satu permintaan dalam satu waktu. Di server GPU dengan vLLM dan batching angkanya akan jauh lebih kecil.</li>
+    <li>Dataset berisi KTP dan polis yang tampak seperti data asli; diproses lokal, isinya tidak dikutip di halaman ini.</li>
+  </ul>
+  <p class="note">Sumber angka: <code>runs/kaggle-20261227-160958/</code> dan <code>runs/conf-20261227/</code>. Halaman ini dibangun ulang dengan <code>scripts/build_report_page.py</code>.</p>
+</section>
+</div>
+
+<script>
+const D = /*__DATA__*/null;
+const M = D.models, COL = ["var(--s1)", "var(--s2)", "var(--s3)"];
+const pct = (v, d = 1) => (v * 100).toFixed(d).replace(".", ",") + "%";
+const dec = (v, d = 1) => v.toFixed(d).replace(".", ",");
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function svg(host, w, h) { const s = el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img" }); host.appendChild(s); return s; }
+function tipper(host) {
+  const t = document.createElement("div"); t.className = "tip"; t.hidden = true; host.appendChild(t);
+  return {
+    show(html, x, y) { t.innerHTML = html; t.hidden = false; const r = host.getBoundingClientRect(), sv = host.querySelector("svg").viewBox.baseVal;
+      const k = r.width / sv.width; t.style.left = x * k + "px"; t.style.top = y * k + "px"; },
+    hide() { t.hidden = true; },
+  };
+}
+function legend(id, items) {
+  $(id).innerHTML = items.map((m, i) => `<span><i style="background:${COL[i]}"></i>${m.name}</span>`).join("");
+}
+
+// header
+$("gen").textContent = D.generated;
+$("m-data").textContent = `${D.dataset.pages} halaman · ${D.dataset.labels.toLocaleString("id-ID")} baris label`;
+const byKey = Object.fromEntries(M.map((m) => [m.key, m]));
+const hwAcc = (m) => 1 - m.acc["tulisan tangan"].cer_median;
+const fastest = [...M].sort((a, b) => a.acc.semua.s_mean - b.acc.semua.s_mean)[0];
+
+// 2. sizes
+function hbars(id, vals, unit, max) {
+  const host = $(id), W = 460, row = 34, top = 6, left = 120, right = 60, H = top + vals.length * row + 18;
+  const s = svg(host, W, H), x = (v) => left + (v / max) * (W - left - right), tip = tipper(host);
+  const g = el("g", { class: "grid" }, s);
+  for (let v = 0; v <= max; v += max / 4) {
+    el("line", { x1: x(v), x2: x(v), y1: top, y2: H - 18 }, g);
+    el("text", { x: x(v), y: H - 4, "text-anchor": "middle" }, s).textContent = dec(v, max < 4 ? 1 : 0);
+  }
+  vals.forEach((v, i) => {
+    const y = top + i * row + 6;
+    el("text", { x: left - 10, y: y + 15, "text-anchor": "end", class: "lbl" }, s).textContent = M[i].name;
+    const r = el("rect", { x: left, y, width: Math.max(2, x(v) - left), height: 20, rx: 4, fill: COL[i], class: "mark" }, s);
+    el("text", { x: x(v) + 6, y: y + 14, class: "val" }, s).textContent = dec(v, 1) + " " + unit;
+    const hit = el("rect", { x: 0, y: y - 6, width: W, height: row, class: "hit" }, s);
+    hit.addEventListener("mousemove", () => tip.show(`<b>${M[i].name}</b><br>${dec(v, 2)} ${unit}`, x(v), y));
+    hit.addEventListener("mouseleave", () => tip.hide());
+  });
+  el("line", { x1: left, x2: left, y1: top, y2: H - 18, class: "axisline" }, s);
+}
+hbars("c-disk", M.map((m) => m.disk_gb), "GB", 8);
+hbars("c-mem", M.map((m) => m.peak_mem_gb), "GB", 12);
+$("t-models").innerHTML = `<thead><tr><th>Model</th><th class="n">Parameter</th><th class="n">Vision encoder</th><th class="n">Kuantisasi</th><th class="n">File</th><th class="n">Memori puncak</th><th>Arsitektur</th><th>Peran</th></tr></thead><tbody>` +
+  M.map((m, i) => `<tr><td><span class="swatch" style="background:${COL[i]}"></span>${m.name}<div class="note mono">${m.hf}</div></td>
+  <td class="n">${dec(m.params_b, 2)} B</td><td class="n">${dec(m.vision_b, 2)} B</td><td class="n">${m.bits}-bit · g${m.group_size}</td>
+  <td class="n">${dec(m.disk_gb, 1)} GB</td><td class="n">${dec(m.peak_mem_gb, 1)} GB</td><td class="mono">${m.arch}</td><td>${m.role}</td></tr>`).join("") + "</tbody>";
+
+// 3. accuracy dot plot
+legend("lg-acc", M);
+(function () {
+  const rows = [
+    ["Tulisan tangan · akurasi karakter", (m) => 1 - m.acc["tulisan tangan"].cer_median],
+    ["Tulisan tangan · word F1", (m) => m.acc["tulisan tangan"].word_f],
+    ["Tulisan tangan · baris ditemukan", (m) => m.acc["tulisan tangan"].line_hit],
+    ["Cetak · word F1", (m) => m.acc.cetak.word_f],
+    ["Semua · word F1", (m) => m.acc.semua.word_f],
+  ];
+  const host = $("c-acc"), W = 980, left = 250, right = 30, row = 40, top = 10, H = top + rows.length * row + 26;
+  const lo = 0.8, hi = 1.0, x = (v) => left + ((v - lo) / (hi - lo)) * (W - left - right);
+  const s = svg(host, W, H), tip = tipper(host), g = el("g", { class: "grid" }, s);
+  for (let v = lo; v <= hi + 1e-9; v += 0.05) {
+    el("line", { x1: x(v), x2: x(v), y1: top, y2: H - 22 }, g);
+    el("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, s).textContent = Math.round(v * 100) + "%";
+  }
+  rows.forEach(([label, f], r) => {
+    const y = top + r * row + row / 2;
+    el("text", { x: left - 14, y: y + 4, "text-anchor": "end", class: "lbl" }, s).textContent = label;
+    const vs = M.map(f);
+    el("line", { x1: x(Math.min(...vs)), x2: x(Math.max(...vs)), y1: y, y2: y, stroke: "var(--axis)", "stroke-width": 2 }, s);
+    vs.forEach((v, i) => {
+      el("circle", { cx: x(v), cy: y, r: 6, fill: COL[i], stroke: "var(--surface)", "stroke-width": 2 }, s);
+      const hit = el("circle", { cx: x(v), cy: y, r: 12, class: "hit" }, s);
+      hit.addEventListener("mousemove", () => tip.show(`<b>${M[i].name}</b><br>${label}: ${pct(v)}`, x(v), y - 6));
+      hit.addEventListener("mouseleave", () => tip.hide());
+    });
+  });
+})();
+(function () {
+  const heat = (v0) => { const v = v0 == null ? null : Math.round(v0 * 100) / 100; return v == null ? "transparent" : v >= 0.97 ? "var(--heat-3)" : v >= 0.93 ? "var(--heat-2)" : v >= 0.89 ? "var(--heat-1)" : "var(--heat-0)"; };
+  const ink = (v) => v != null && Math.round(v * 100) / 100 >= 0.97 ? "color:#fff" : "";
+  $("t-heat").innerHTML = `<thead><tr><th>Kategori</th>${M.map((m) => `<th class="n">${m.name}</th>`).join("")}<th class="n">Detik/hal (${M.map((m) => m.name.split("-")[0]).join(" / ")})</th></tr></thead><tbody>` +
+    D.categories.map((c) => `<tr><td>${c.charAt(0) + c.slice(1).toLowerCase()}${["NOTES", "WHITEBOARD (BLACKBOARD)"].includes(c) ? ' <span class="note">· tulisan tangan</span>' : ""}</td>` +
+      M.map((m) => { const v = m.per_cat[c].word_f; return `<td class="n" style="background:${heat(v)};${ink(v)}">${v == null ? "-" : pct(v, 0)}</td>`; }).join("") +
+      `<td class="n">${M.map((m) => Math.round(m.per_cat[c].s)).join(" / ")}</td></tr>`).join("") + "</tbody>";
+})();
+
+// 4. speed grouped bars
+legend("lg-speed", M);
+(function () {
+  const groups = [["Tulisan tangan", "tulisan tangan"], ["Cetak", "cetak"], ["Semua", "semua"]];
+  const host = $("c-speed"), W = 980, left = 130, right = 70, bar = 16, gap = 2, gpad = 18, top = 6;
+  const gh = M.length * (bar + gap) + gpad, H = top + groups.length * gh + 20;
+  const max = 25, x = (v) => left + (Math.min(v, max) / max) * (W - left - right);
+  const s = svg(host, W, H), tip = tipper(host), g = el("g", { class: "grid" }, s);
+  for (let v = 0; v <= max; v += 5) {
+    el("line", { x1: x(v), x2: x(v), y1: top, y2: H - 20 }, g);
+    el("text", { x: x(v), y: H - 4, "text-anchor": "middle" }, s).textContent = v + " s";
+  }
+  groups.forEach(([label, k], gi) => {
+    const y0 = top + gi * gh;
+    el("text", { x: left - 12, y: y0 + (M.length * (bar + gap)) / 2 + 4, "text-anchor": "end", class: "lbl" }, s).textContent = label;
+    M.forEach((m, i) => {
+      const a = m.acc[k], y = y0 + i * (bar + gap);
+      el("rect", { x: left, y, width: x(a.s_mean) - left, height: bar, rx: 4, fill: COL[i] }, s);
+      el("text", { x: x(a.s_mean) + 6, y: y + 12, class: "val" }, s).textContent = dec(a.s_mean) + " s";
+      const hit = el("rect", { x: 0, y, width: W, height: bar + gap, class: "hit" }, s);
+      hit.addEventListener("mousemove", () => tip.show(`<b>${m.name}</b> · ${label}<br>rata-rata ${dec(a.s_mean)} s · median ${dec(a.s_median)} s · maks ${dec(a.s_max)} s<br>${dec(a.tok_s)} token/detik`, x(a.s_mean), y));
+      hit.addEventListener("mouseleave", () => tip.hide());
+    });
+  });
+  el("line", { x1: left, x2: left, y1: top, y2: H - 20, class: "axisline" }, s);
+  $("cap-speed").innerHTML = `Total 55 halaman: ${M.map((m) => `${m.name} ${dec(m.total_min)} menit`).join(", ")}. ` +
+    `Proyeksi 200 halaman/hari di M1 (serial, tahap baca saja): ${M.map((m) => `±${Math.round(m.acc.semua.s_mean * 200 / 60)} menit`).join(" / ")}. ` +
+    `Satu halaman polis padat membuat ketiga model terjebak mengulang teks sampai batas token (${M.map((m) => dec(m.acc.semua.s_max, 0) + " s").join(" / ")}); halaman itu tidak dimasukkan ke rata-rata akurasi.`;
+})();
+
+// 5. confidence
+legend("lg-trade", M); legend("lg-cal", M);
+(function trade() {
+  const host = $("c-trade"), W = 480, H = 330, l = 46, r = 16, t = 10, b = 40;
+  const maxX = Math.min(1, Math.max(0.3, ...M.flatMap((m) => m.conf.hw.thresholds.map((p) => p.flag_rate))) * 1.05);
+  const x = (v) => l + (v / maxX) * (W - l - r), y = (v) => t + (1 - v) * (H - t - b);
+  const s = svg(host, W, H), tip = tipper(host), g = el("g", { class: "grid" }, s);
+  for (let v = 0; v <= 1.0001; v += 0.25) { el("line", { x1: l, x2: W - r, y1: y(v), y2: y(v) }, g); el("text", { x: l - 6, y: y(v) + 4, "text-anchor": "end" }, s).textContent = Math.round(v * 100) + "%"; }
+  const stepX = maxX > 0.5 ? 0.2 : 0.1;
+  for (let v = 0; v <= maxX + 1e-9; v += stepX) { el("line", { x1: x(v), x2: x(v), y1: t, y2: H - b }, g); el("text", { x: x(v), y: H - b + 16, "text-anchor": "middle" }, s).textContent = Math.round(v * 100) + "%"; }
+  el("text", { x: (l + W - r) / 2, y: H - 4, "text-anchor": "middle" }, s).textContent = "kata dikirim ke reviewer";
+  el("line", { x1: x(0), y1: y(0), x2: x(maxX), y2: y(Math.min(1, maxX)), stroke: "var(--axis)", "stroke-dasharray": "3 4" }, s);
+  M.forEach((m, i) => {
+    const pts = [{ flag_rate: 0, error_recall: 0, t: null }, ...m.conf.hw.thresholds];
+    el("polyline", { points: pts.map((p) => `${x(p.flag_rate)},${y(p.error_recall)}`).join(" "), fill: "none", stroke: COL[i], "stroke-width": 2, "stroke-linejoin": "round" }, s);
+    m.conf.hw.thresholds.forEach((p) => {
+      el("circle", { cx: x(p.flag_rate), cy: y(p.error_recall), r: 4, fill: COL[i], stroke: "var(--surface)", "stroke-width": 2 }, s);
+      const hit = el("circle", { cx: x(p.flag_rate), cy: y(p.error_recall), r: 9, class: "hit" }, s);
+      hit.addEventListener("mousemove", () => tip.show(`<b>${m.name}</b> · ambang &lt; ${p.t}<br>${pct(p.flag_rate)} kata ke reviewer<br>${pct(p.error_recall)} kesalahan tertangkap<br>presisi flag ${pct(p.flag_precision)}`, x(p.flag_rate), y(p.error_recall)));
+      hit.addEventListener("mouseleave", () => tip.hide());
+    });
+  });
+  el("line", { x1: l, x2: l, y1: t, y2: H - b, class: "axisline" }, s); el("line", { x1: l, x2: W - r, y1: H - b, y2: H - b, class: "axisline" }, s);
+})();
+(function cal() {
+  const bins = D.bins.slice(0, -1).map((lo, i) => `${String(lo).replace(".", ",")}–${String(Math.min(D.bins[i + 1], 1)).replace(".", ",")}`);
+  const ticks = D.bins.slice(0, -1).map((lo, i) => i === 0 ? "<0,5" : i === D.bins.length - 2 ? "≥0,999" : "≥" + String(lo).replace(".", ","));
+  const host = $("c-cal"), W = 480, H = 330, l = 46, r = 16, t = 10, b = 54;
+  const bw = (W - l - r) / bins.length, x = (i) => l + bw * (i + 0.5);
+  const lo = Math.min(0.4, ...M.flatMap((m) => m.conf.all.bins.filter((q) => q.n >= 5).map((q) => q.accuracy))) ;
+  const lo2 = Math.floor(lo * 10) / 10, y = (v) => t + (1 - (v - lo2) / (1 - lo2)) * (H - t - b);
+  const s = svg(host, W, H), tip = tipper(host), g = el("g", { class: "grid" }, s);
+  for (let v = lo2; v <= 1.0001; v += 0.1) { el("line", { x1: l, x2: W - r, y1: y(v), y2: y(v) }, g); el("text", { x: l - 6, y: y(v) + 4, "text-anchor": "end" }, s).textContent = Math.round(v * 100) + "%"; }
+  ticks.forEach((bl, i) => { el("text", { x: x(i), y: H - b + 16, "text-anchor": "middle" }, s).textContent = bl; });
+  el("text", { x: (l + W - r) / 2, y: H - 6, "text-anchor": "middle" }, s).textContent = "confidence kata";
+  M.forEach((m, i) => {
+    const pts = m.conf.all.bins.map((q, j) => ({ ...q, j })).filter((q) => q.n >= 5);
+    el("polyline", { points: pts.map((q) => `${x(q.j)},${y(q.accuracy)}`).join(" "), fill: "none", stroke: COL[i], "stroke-width": 2 }, s);
+    pts.forEach((q) => {
+      el("circle", { cx: x(q.j), cy: y(q.accuracy), r: 4, fill: COL[i], stroke: "var(--surface)", "stroke-width": 2 }, s);
+      const hit = el("circle", { cx: x(q.j), cy: y(q.accuracy), r: 9, class: "hit" }, s);
+      hit.addEventListener("mousemove", () => tip.show(`<b>${m.name}</b> · confidence ${bins[q.j]}<br>${q.n.toLocaleString("id-ID")} kata · ${pct(q.accuracy)} benar`, x(q.j), y(q.accuracy)));
+      hit.addEventListener("mouseleave", () => tip.hide());
+    });
+  });
+  el("line", { x1: l, x2: l, y1: t, y2: H - b, class: "axisline" }, s); el("line", { x1: l, x2: W - r, y1: H - b, y2: H - b, class: "axisline" }, s);
+})();
+(function sigCharts() {
+  const host = $("c-sig");
+  ["glm-ocr", "qwen3vl-4b"].forEach((k) => {
+    const m = byKey[k], rows = m.conf.hw.signals, fig = document.createElement("div");
+    fig.innerHTML = `<h3 style="font-size:.9rem;margin-bottom:6px">${m.name} <span class="note">+ ${byKey[m.conf.hw.partner].name} sebagai pembanding</span></h3><div class="chart"></div>`;
+    host.appendChild(fig);
+    const c = fig.querySelector(".chart"), W = 470, left = 170, right = 44, bar = 11, row = 34, top = 4, H = top + rows.length * row + 20;
+    const x = (v) => left + v * (W - left - right), s = svg(c, W, H), tip = tipper(c), g = el("g", { class: "grid" }, s);
+    for (let v = 0; v <= 1.0001; v += 0.25) { el("line", { x1: x(v), x2: x(v), y1: top, y2: H - 20 }, g); el("text", { x: x(v), y: H - 5, "text-anchor": "middle" }, s).textContent = Math.round(v * 100) + "%"; }
+    rows.forEach((r, i) => {
+      const y = top + i * row + 4, best = r.signal === "conf < 0.7 atau beda";
+      const lb = el("text", { x: left - 10, y: y + 15, "text-anchor": "end", class: "lbl" }, s); lb.textContent = r.signal; if (best) lb.setAttribute("style", "font-weight:700");
+      el("rect", { x: left, y, width: Math.max(2, x(r.error_recall) - left), height: bar, rx: 3, fill: "var(--accent)" }, s);
+      el("rect", { x: left, y: y + bar + 2, width: Math.max(2, x(r.flag_rate) - left), height: bar, rx: 3, fill: "var(--axis)" }, s);
+      el("text", { x: x(r.error_recall) + 5, y: y + 9, class: "val" }, s).textContent = pct(r.error_recall, 0);
+      el("text", { x: x(r.flag_rate) + 5, y: y + bar + 11, class: "val" }, s).textContent = pct(r.flag_rate, 0);
+      const hit = el("rect", { x: 0, y: y - 4, width: W, height: row, class: "hit" }, s);
+      hit.addEventListener("mousemove", () => tip.show(`<b>${r.signal}</b><br>${pct(r.error_recall)} kesalahan tertangkap<br>${pct(r.flag_rate)} kata ke reviewer · presisi ${pct(r.flag_precision)}<br>lolos: ${r.missed.slice(0, 5).join(", ") || "-"}`, x(Math.max(r.error_recall, r.flag_rate)) - 40, y));
+      hit.addEventListener("mouseleave", () => tip.hide());
+    });
+    el("line", { x1: left, x2: left, y1: top, y2: H - 20, class: "axisline" }, s);
+  });
+})();
+(function confTable() {
+  const sg = (m, name) => m.conf.hw.signals.find((r) => r.signal === name);
+  const cell = (r) => `${pct(r.error_recall, 0)} / ${pct(r.flag_rate, 0)}`;
+  $("t-conf").innerHTML = `<thead><tr><th>Model (tulisan tangan)</th><th class="n">Kata</th><th class="n">Kata salah</th><th class="n">Median conf. benar</th><th class="n">Median conf. salah</th><th class="n">Nilai unik logprob</th><th class="n">conf &lt; 0,9 saja<br>tangkap / dicek</th><th class="n">conf &lt; 0,7 atau beda<br>tangkap / dicek</th><th class="n">conf &lt; 0,9 atau beda<br>tangkap / dicek</th></tr></thead><tbody>` +
+    M.map((m, i) => { const h = m.conf.hw; return `<tr><td style="white-space:nowrap"><span class="swatch" style="background:${COL[i]}"></span>${m.name}</td>
+      <td class="n">${h.n_words}</td><td class="n">${h.n_errors} (${pct(1 - h.word_accuracy)})</td>
+      <td class="n">${dec(h.median_p_correct, 3)}</td><td class="n">${dec(h.median_p_wrong, 3)}</td><td class="n">${m.logprob_levels}</td>
+      <td class="n">${cell(sg(m, "conf < 0.9"))}</td><td class="n">${cell(sg(m, "conf < 0.7 atau beda"))}</td><td class="n">${cell(sg(m, "conf < 0.9 atau beda"))}</td></tr>`; }).join("") + "</tbody>";
+  $("t-wrong").innerHTML = `<thead><tr><th>Model</th><th>Kata salah, confidence terendah</th><th>Kata salah, confidence tertinggi (lolos dari ambang)</th></tr></thead><tbody>` +
+    M.map((m, i) => `<tr><td><span class="swatch" style="background:${COL[i]}"></span>${m.name}</td>
+      <td class="mono">${m.conf.hw.examples_wrong.slice(0, 6).map(([w, p]) => `${w} <span class="note">${dec(p, 3)}</span>`).join(", ") || "-"}</td>
+      <td class="mono">${m.conf.hw.examples_confident_wrong.slice(0, 6).map(([w, p]) => `${w} <span class="note">${dec(p, 3)}</span>`).join(", ") || "-"}</td></tr>`).join("") + "</tbody>";
+})();
+(function gpu() {
+  // estimates, not measurements: weights per precision + ~3 GB image/KV cache per model process
+  const CACHE = 3, rows = [
+    ["1 model · Qwen3 FP8/AWQ", [["Qwen3-VL-4B", 4, "var(--s2)"], ["cache", CACHE, "var(--axis)"]]],
+    ["1 model · Qwen3 BF16", [["Qwen3-VL-4B", 8.9, "var(--s2)"], ["cache", CACHE, "var(--axis)"]]],
+    ["2 model · Qwen3 FP8/AWQ", [["GLM-OCR", 2.2, "var(--s1)"], ["Qwen3-VL-4B", 4, "var(--s2)"], ["cache", 2 * CACHE, "var(--axis)"]]],
+    ["2 model · keduanya BF16", [["GLM-OCR", 2.2, "var(--s1)"], ["Qwen3-VL-4B", 8.9, "var(--s2)"], ["cache", 2 * CACHE, "var(--axis)"]]],
+  ];
+  const host = $("c-gpu"), W = 980, left = 190, right = 70, row = 40, top = 22, H = top + rows.length * row + 22, max = 26;
+  const x = (v) => left + (v / max) * (W - left - right), s = svg(host, W, H), tip = tipper(host), g = el("g", { class: "grid" }, s);
+  for (let v = 0; v <= 24; v += 4) { el("line", { x1: x(v), x2: x(v), y1: top, y2: H - 20 }, g); el("text", { x: x(v), y: H - 5, "text-anchor": "middle" }, s).textContent = v + " GB"; }
+  [12, 16, 24].forEach((c) => {
+    el("line", { x1: x(c), x2: x(c), y1: top - 8, y2: H - 20, stroke: "var(--fg)", "stroke-width": 1.2, "stroke-dasharray": "4 3" }, s);
+    el("text", { x: x(c), y: top - 11, "text-anchor": "middle", class: "val" }, s).textContent = `kartu ${c} GB`;
+  });
+  rows.forEach(([label, segs], i) => {
+    const y = top + i * row + 8;
+    el("text", { x: left - 12, y: y + 15, "text-anchor": "end", class: "lbl" }, s).textContent = label;
+    let acc = 0;
+    segs.forEach(([name, v, c]) => {
+      el("rect", { x: x(acc) + (acc ? 1 : 0), y, width: Math.max(1, x(acc + v) - x(acc) - (acc ? 1 : 0)), height: 22, rx: 3, fill: c }, s);
+      acc += v;
+    });
+    const fit = [12, 16, 24].find((c) => acc <= c * 0.9);
+    el("text", { x: x(acc) + 6, y: y + 15, class: "val" }, s).textContent = `±${dec(acc)} GB`;
+    const hit = el("rect", { x: 0, y: y - 8, width: W, height: row, class: "hit" }, s);
+    hit.addEventListener("mousemove", () => tip.show(`<b>${label}</b><br>${segs.map(([n, v]) => `${n} ${dec(v)} GB`).join(" · ")}<br>total ±${dec(acc)} GB → muat di kartu ${fit ? fit + " GB" : "> 24 GB"}`, x(acc), y));
+    hit.addEventListener("mouseleave", () => tip.hide());
+  });
+  el("line", { x1: left, x2: left, y1: top, y2: H - 20, class: "axisline" }, s);
+})();
+</script>
+<script id="narrative">/*__NARRATIVE__*/</script>
