@@ -18,10 +18,12 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   GET  /review/                   review UI for validators (web/review)
 """
 
+import asyncio
 import hashlib
 import logging
 import mimetypes
 import secrets
+import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -32,7 +34,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import broker, intake, review, store, tus
+from . import broker, clock, intake, review, store, tus
 from .config import ROOT, Settings, get_settings
 from .jobs import in_window, next_window_start, parse_window, priority_of
 from .schema_registry import load_profiles
@@ -85,6 +87,16 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         if not secrets.compare_digest(given.encode(), s.api_token.encode()):
             raise HTTPException(401, "token tidak valid")
 
+    async def clock_status(request: Request) -> clock.ClockStatus:
+        cached = getattr(request.app.state, "clock", None)
+        if cached and time.monotonic() - cached[0] < 60:
+            return cached[1]
+        st = await asyncio.to_thread(clock.check, s.clock_max_offset_s)
+        request.app.state.clock = (time.monotonic(), st)
+        return st
+
+    app.state.clock_status = clock_status
+
     def db(request: Request):
         return request.app.state.pool
 
@@ -92,10 +104,11 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         return request.app.state.channel
 
     @app.get("/healthz")
-    async def healthz(pool=Depends(db), ch=Depends(mq)):
+    async def healthz(request: Request, pool=Depends(db), ch=Depends(mq)):
         await pool.fetchval("SELECT 1")
         await broker.waiting(ch, s.queue_name)
-        return {"ok": True}
+        # An unsynchronised clock does not stop the service; it is reported so monitoring can warn.
+        return {"ok": True, "clock": (await clock_status(request)).as_dict()}
 
     @app.post("/v1/pages", dependencies=[Depends(auth)])
     async def upload_page(file: UploadFile = File(...), profile: str = Form(...), page_id: str | None = Form(None),

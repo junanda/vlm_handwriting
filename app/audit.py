@@ -2,7 +2,8 @@
 
 Each row stores sha256(previous hash + its own fields). Editing or deleting a row in the database
 breaks the chain from that row on, and verify() reports where. The table trigger blocks UPDATE and
-DELETE as well. Values a reviewer typed are not logged, only which fields changed.
+DELETE as well. Values a reviewer typed are not logged, only which fields changed. An entry whose time is earlier
+than the previous one carries a clock_warning, so a clock that was set back is visible in the log.
 """
 
 import hashlib
@@ -11,6 +12,7 @@ from datetime import datetime, timezone
 
 GENESIS = "0" * 64
 LOCK_KEY = 4712
+BACKWARDS_TOLERANCE_S = 1.0
 
 
 def _digest(prev_hash: str, at: datetime, actor: str, action: str, page_id, detail: dict) -> str:
@@ -31,8 +33,12 @@ async def record(conn, actor: str, action: str, page_id=None, detail: dict | Non
 
 async def _append(conn, actor, action, page_id, detail) -> None:
     await conn.execute("SELECT pg_advisory_xact_lock($1)", LOCK_KEY)
-    prev = await conn.fetchval("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1") or GENESIS
+    last = await conn.fetchrow("SELECT hash, at FROM audit_log ORDER BY id DESC LIMIT 1")
+    prev = last["hash"] if last else GENESIS
     at = datetime.now(timezone.utc)
+    if last and (back := (last["at"] - at).total_seconds()) > BACKWARDS_TOLERANCE_S:
+        # The clock was set back (wrong time after a power cut, then corrected). Kept in the hashed row.
+        detail = detail | {"clock_warning": f"jam server {back:.0f} detik lebih awal dari entri sebelumnya"}
     await conn.execute(
         """INSERT INTO audit_log (at, actor, action, page_id, detail, prev_hash, hash)
            VALUES ($1, $2, $3, $4, $5, $6, $7)""",

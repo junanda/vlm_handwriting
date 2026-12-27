@@ -89,7 +89,7 @@ kbd { font: inherit; font-size: 0.75rem; font-weight: 400; opacity: 0.8; margin-
   height: 100vh;
   display: grid;
   grid-template-columns: 260px 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
 }
 .bar {
   grid-column: 1 / -1;
@@ -100,6 +100,7 @@ kbd { font: inherit; font-size: 0.75rem; font-weight: 400; opacity: 0.8; margin-
   border-bottom: 2px solid var(--ink);
 }
 .who { margin: 0; }
+.clock-warn { grid-column: 1 / -1; margin: 0; padding: 6px 16px; background: var(--yellow-bg); color: var(--yellow); font-size: 0.88rem; }
 
 .queue { border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
