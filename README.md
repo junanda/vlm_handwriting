@@ -163,7 +163,7 @@ Batasan yang perlu diketahui:
 
 - Service worker (aplikasi bisa dibuka tanpa sinyal) dan penyimpanan permanen hanya jalan di HTTPS atau `localhost`. Untuk mencoba dari HP di LAN, pasang HTTPS dulu (lihat Server Ubuntu).
 - Safari di iPad/iPhone tidak punya Background Sync, jadi upload hanya berjalan saat aplikasi terbuka. Aplikasi menampilkan petunjuk *Tambah ke Layar Utama* di Safari, karena Safari bisa menghapus data situs yang jarang dibuka.
-- Manifest belum punya ikon, jadi Chrome Android belum menawarkan pemasangan otomatis. *Tambah ke Layar Utama* dari menu tetap bisa.
+- Manifest belum punya ikon (dijadwalkan, menunggu logo), jadi Chrome Android belum menawarkan pemasangan otomatis. *Tambah ke Layar Utama* dari menu tetap bisa.
 
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
