@@ -12,7 +12,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Bake-off model di dataset Kaggle | Selesai, laporan di `reports/` |
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
-| UI review untuk validator | Belum dibangun |
+| UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Belum; pipeline saat ini memakai Pola 1 (satu model) |
 
 ## Arsitektur
@@ -40,7 +40,7 @@ flowchart LR
   PWA -. "cek status" .-> API
 ```
 
-UI review di diagram belum dibangun. Bagian lain sudah jalan.
+Semua bagian di diagram sudah dikodekan dan diuji di Mac. Uji di perangkat lapangan dan server Ubuntu belum dilakukan.
 
 ### Alur satu foto
 
@@ -165,6 +165,31 @@ Batasan yang perlu diketahui:
 - Safari di iPad/iPhone tidak punya Background Sync, jadi upload hanya berjalan saat aplikasi terbuka. Aplikasi menampilkan petunjuk *Tambah ke Layar Utama* di Safari, karena Safari bisa menghapus data situs yang jarang dibuka.
 - Manifest belum punya ikon (dijadwalkan, menunggu logo), jadi Chrome Android belum menawarkan pemasangan otomatis. *Tambah ke Layar Utama* dari menu tetap bisa.
 
+### UI review (validator)
+
+Buat akun dulu. Password ditanyakan di terminal (minimal 10 karakter):
+
+```bash
+uv run python -m app.users add rina --projects catatan_kesehatan,logbook_operasional
+uv run python -m app.users add kepala --role admin     # admin melihat semua proyek
+uv run python -m app.users list
+```
+
+Buka http://127.0.0.1:8100/review/ dan masuk.
+
+- **Antrean "Perlu dicek"** berisi halaman kuning, merah, gagal diproses, dan sampel 5% halaman hijau (`REVIEW_SAMPLE_PCT`). Halaman prioritas tampil paling atas. Validator hanya melihat proyek yang ditugaskan.
+- **Foto di kiri, formulir di kanan.** Formulir dibuat dari skema proyek. Isian yang diragukan model disorot kuning dan isian yang melanggar aturan disorot merah, lengkap dengan alasannya. Sorotan dari model hilang setelah isiannya diubah. Aturan proyek dicek ulang setiap kali isian berubah.
+- **Setujui hasil** (Ctrl+Enter) menyimpan versi yang sudah dicek, lalu membuka halaman berikutnya. Data yang tidak sesuai skema ditolak. Isian yang melanggar aturan (misalnya tekanan darah tidak wajar) butuh konfirmasi kedua, karena bisa saja memang begitu tertulis di kertas.
+- **Minta foto ulang** wajib diberi alasan. Status dan alasan itu muncul di PWA petugas.
+- Hasil model di kolom `result` tidak pernah diubah. Versi yang sudah dicek disimpan di kolom `reviewed` dan ikut dikembalikan `GET /v1/pages/{id}/result` sebagai `human_review`. Pasangan keduanya bisa dipakai sebagai data latih.
+- Dua validator di halaman yang sama: yang kedua mendapat pesan bahwa halaman baru saja direview, bukan menimpa hasilnya.
+
+Keamanan:
+
+- Password disimpan dengan scrypt. Sesi disimpan di cookie HttpOnly dengan SameSite=Strict, dan atribut Secure dipakai otomatis di HTTPS. Database hanya menyimpan hash token sesi.
+- Login dikunci 15 menit setelah 5 kali salah.
+- Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.users verify-audit`.
+
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
 Satu halaman tanpa antrean:
@@ -189,7 +214,8 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
-5. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
+5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
+6. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -212,6 +238,9 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `MAX_UPLOAD_MB` | `25` | Batas ukuran foto |
 | `UPLOAD_DIR` | `uploads/pages` | Lokasi foto; upload tus yang belum selesai ada di `.tus/` di dalamnya |
 | `TUS_EXPIRE_H` | `72` | Upload tus yang tidak selesai dihapus setelah sekian jam |
+| `REVIEW_SESSION_H` | `12` | Lama sesi login validator |
+| `REVIEW_SAMPLE_PCT` | `5` | Persentase halaman hijau yang ikut dicek |
+| `COOKIE_SECURE` | `auto` | Cookie Secure; `auto` mengikuti HTTPS atau `X-Forwarded-Proto` |
 
 ## Menambah proyek baru
 
@@ -233,7 +262,12 @@ app/
   api.py              API upload dan status
   tus.py              upload resumable (protokol tus 1.0.0)
   intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
+  review.py           API review: antrean, detail halaman, keputusan
+  auth.py             akun validator, scrypt, sesi
+  audit.py            audit log berantai hash
+  users.py            CLI akun dan cek audit log
 web/capture/          PWA lapangan, tanpa build step (ES module)
+web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0

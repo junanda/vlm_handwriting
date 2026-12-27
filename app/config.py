@@ -54,6 +54,13 @@ class Settings:
     # uploads are accepted at any time. Empty means process on arrival.
     schedule_window: str = field(default_factory=lambda: os.getenv("SCHEDULE_WINDOW", ""))
 
+    # Review UI (web/review). A session cookie lasts this long.
+    review_session_h: float = field(default_factory=lambda: float(os.getenv("REVIEW_SESSION_H", "12")))
+    # Share of green pages also put in the review queue as a spot check (brief: 5%).
+    review_sample_pct: float = field(default_factory=lambda: float(os.getenv("REVIEW_SAMPLE_PCT", "5")))
+    # "auto": Secure cookie when the request came over HTTPS (X-Forwarded-Proto from the proxy counts).
+    cookie_secure: str = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "auto"))
+
 
 def get_settings() -> Settings:
     return Settings()

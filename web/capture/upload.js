@@ -7,7 +7,8 @@ const CHUNK = 256 * 1024;
 const OFFSET_TYPE = "application/offset+octet-stream";
 const REQUEST_TIMEOUT_MS = 60_000;
 const STATUS_EVERY_MS = 30_000;
-const FINAL = new Set(["done", "failed"]);
+// Keep asking until a validator has decided, except for green pages, which rarely get reviewed.
+const settled = (s) => Boolean(s?.review_status) || (s?.status === "done" && s?.gate === "green");
 // The page will never be accepted as sent; retrying does not help.
 const REJECT = new Set([400, 409, 413, 415, 422]);
 
@@ -183,7 +184,7 @@ export class Sync extends EventTarget {
 
   async refreshStatus() {
     if (!navigator.onLine) return;
-    const open = (await pages.all()).filter((p) => p.state === "sent" && !FINAL.has(p.server?.status));
+    const open = (await pages.all()).filter((p) => p.state === "sent" && !settled(p.server));
     this.lastStatusAt = Date.now();
     if (!open.length) return;
     const ids = [...new Set(open.map((p) => p.serverId))];

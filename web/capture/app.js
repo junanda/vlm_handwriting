@@ -106,6 +106,8 @@ function statusOf(page) {
   }
   const s = page.server;
   if (!s) return { text: "Terkirim", cls: "" };
+  if (s.review_status === "rephoto") return { text: `Validator minta foto ulang: ${s.review_note}`, cls: "red" };
+  if (s.review_status === "approved") return { text: "Sudah dicek validator", cls: "green" };
   if (s.status === "queued") return { text: "Terkirim, menunggu giliran dibaca", cls: "" };
   if (s.status === "processing") return { text: "Sedang dibaca server", cls: "" };
   if (s.status === "failed") return { text: "Gagal dibaca, akan dicek validator", cls: "red" };

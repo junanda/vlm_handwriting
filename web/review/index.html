@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Review hasil OCR</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form id="login-form">
+      <h1>Review hasil OCR</h1>
+      <label for="username">Nama pengguna</label>
+      <input id="username" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <button class="btn primary" type="submit">Masuk</button>
+    </form>
+  </section>
+
+  <div id="app" class="app" hidden>
+    <header class="bar">
+      <h1>Review hasil OCR</h1>
+      <p class="who"><span id="who"></span> <button id="logout" class="link" type="button">Keluar</button></p>
+    </header>
+
+    <aside class="queue" aria-label="Antrean halaman">
+      <div class="tabs" role="tablist">
+        <button id="tab-todo" role="tab" aria-selected="true" type="button">Perlu dicek <span id="n-todo"></span></button>
+        <button id="tab-done" role="tab" aria-selected="false" type="button">Sudah dicek</button>
+      </div>
+      <div class="filters">
+        <label for="f-gate">Gerbang</label>
+        <select id="f-gate">
+          <option value="">Semua</option>
+          <option value="red">Merah</option>
+          <option value="yellow">Kuning</option>
+          <option value="green">Sampel hijau</option>
+        </select>
+        <label for="f-profile">Proyek</label>
+        <select id="f-profile"><option value="">Semua</option></select>
+      </div>
+      <ol id="items" class="items"></ol>
+      <p id="items-empty" class="muted" hidden>Tidak ada halaman di sini.</p>
+    </aside>
+
+    <main id="work" class="work">
+      <p id="placeholder" class="placeholder">Pilih halaman di antrean.</p>
+
+      <section id="viewer" class="viewer" hidden aria-label="Foto halaman">
+        <div class="viewer-tools">
+          <button id="v-fit" class="btn small" type="button">Pas layar</button>
+          <button id="v-actual" class="btn small" type="button">100%</button>
+          <button id="v-rotate" class="btn small" type="button">Putar</button>
+          <span class="muted">Gulir untuk zoom, seret untuk geser</span>
+        </div>
+        <div id="stage" class="stage"><img id="photo" alt="Foto halaman yang sedang direview" draggable="false"></div>
+      </section>
+
+      <section id="editor" class="editor" hidden aria-label="Hasil baca">
+        <header class="editor-head">
+          <h2 id="page-title"></h2>
+          <p id="page-meta" class="muted"></p>
+          <p id="page-state" class="state"></p>
+        </header>
+        <form id="form" class="form" autocomplete="off"></form>
+        <details id="history" class="history">
+          <summary>Riwayat halaman ini</summary>
+          <ol id="history-list"></ol>
+        </details>
+        <footer class="decide">
+          <div id="decide-msg" class="decide-msg" role="alert" hidden></div>
+          <div id="rephoto-box" class="rephoto" hidden>
+            <label for="rephoto-note">Alasan foto ulang (dikirim ke petugas)</label>
+            <textarea id="rephoto-note" rows="2"></textarea>
+            <div class="row">
+              <button id="rephoto-send" class="btn danger" type="button">Kirim permintaan foto ulang</button>
+              <button id="rephoto-cancel" class="link" type="button">Batal</button>
+            </div>
+          </div>
+          <div id="decide-buttons" class="row">
+            <button id="approve" class="btn primary" type="button">Setujui hasil <kbd>Ctrl Enter</kbd></button>
+            <button id="rephoto" class="btn" type="button">Minta foto ulang</button>
+            <button id="next" class="link" type="button">Lewati</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

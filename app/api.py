@@ -13,7 +13,9 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   GET  /v1/profiles               project profiles the phone can pick
   /v1/tus                         resumable upload (tus 1.0.0), see app/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
+  /v1/review/...                  review API with session login, see app/review.py
   GET  /app/                      capture PWA (web/capture)
+  GET  /review/                   review UI for validators (web/review)
 """
 
 import hashlib
@@ -30,13 +32,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import broker, intake, store, tus
+from . import broker, intake, review, store, tus
 from .config import ROOT, Settings, get_settings
 from .jobs import in_window, next_window_start, parse_window, priority_of
 from .schema_registry import load_profiles
 
 CHUNK = 1 << 20
 WEB_DIR = ROOT / "web" / "capture"
+REVIEW_DIR = ROOT / "web" / "review"
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 log = logging.getLogger("ocr.api")
 
@@ -138,6 +141,11 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         rec = await store.get_page(pool, _page_id(page_id))
         if rec is None:
             raise HTTPException(404, "halaman tidak ditemukan")
+        if rec["review_status"] == "approved":
+            # The model output stays as it was; the checked version is added next to it.
+            return (rec["result"] or {}) | {"human_review": {
+                "data": rec["reviewed"], "by": rec["reviewed_by"],
+                "at": rec["reviewed_at"].isoformat(timespec="seconds"), "note": rec["review_note"]}}
         if rec["status"] != store.DONE:
             raise HTTPException(409, f"belum selesai (status: {rec['status']})")
         if rec["result"] is None:  # timed out: done/red with no model output
@@ -165,8 +173,11 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
 
     tus.add_routes(app, s, auth, db, mq)
 
-    # Capture app for field staff. It holds no data; the API calls above carry the token.
+    review.add_routes(app, s, db)
+
+    # Static apps. They hold no data; the API calls carry the token or the session cookie.
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="capture")
+    app.mount("/review", StaticFiles(directory=REVIEW_DIR, html=True), name="review")
 
     @app.get("/", include_in_schema=False)
     async def root():
