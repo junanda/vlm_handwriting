@@ -182,11 +182,13 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         return {"ok": True}
 
     @app.get("/v1/review/me")
-    async def me(user=Depends(current_user)):
+    async def me(request: Request, user=Depends(current_user)):
         profiles = load_profiles(s.schemas_dir)
         allowed = [n for n in profiles if auth.can_open(user, n)]
+        clock = await request.app.state.clock_status(request)
         return {"username": user["username"], "role": user["role"],
-                "profiles": [{"name": n, "project_name": profiles[n]["project_name"]} for n in allowed]}
+                "profiles": [{"name": n, "project_name": profiles[n]["project_name"]} for n in allowed],
+                "clock": clock.as_dict()}
 
     @app.get("/v1/review/pages")
     async def queue(queue: Literal["todo", "done"] = "todo", gate: Literal["red", "yellow", "green"] | None = None,

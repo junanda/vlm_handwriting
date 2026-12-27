@@ -29,12 +29,13 @@ from datetime import datetime, timedelta, timezone
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
 
-from . import broker, store
+from . import audit, broker, clock, store
 from .config import Settings, get_settings
 from .jobs import in_window, parse_window, retry_delay_s
 from .pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
+_UNSET = object()
 
 
 @dataclass
@@ -97,6 +98,8 @@ class Worker:
         self.inflight: set[asyncio.Task] = set()
         self.stopping = asyncio.Event()
         self.consumer_tag: str | None = None
+        self.clock_check = clock.check
+        self.clock_synced = _UNSET
         self.connection = self.channel = self.queue = None
 
     def stop(self) -> None:
@@ -148,6 +151,19 @@ class Worker:
             await store.mark_enqueued(self.pool, str(row["page_id"]))
             log.warning("published orphan page %s", row["page_id"])
 
+    async def watch_clock(self) -> None:
+        """Audit-log the clock state at start and whenever it changes, so a reader of the log knows
+        which periods have unreliable timestamps."""
+        st = await asyncio.to_thread(self.clock_check, self.s.clock_max_offset_s)
+        if st.synced == self.clock_synced:
+            return
+        first = self.clock_synced is _UNSET
+        self.clock_synced = st.synced
+        action = "clock_synced" if st.synced else "clock_unknown" if st.synced is None else "clock_unsynced"
+        if st.synced is False:
+            log.warning("server clock not synchronised: %s", st.detail)
+        await audit.record(self.pool, "worker", action, detail=st.as_dict() | {"at_start": first})
+
     async def run(self) -> None:
         s = self.s
         self.connection = await aio_pika.connect_robust(s.amqp_url)
@@ -156,7 +172,7 @@ class Worker:
         self.queue = await broker.declare(self.channel, s.queue_name, s.retry_steps_s)
         log.info("worker ready: queue=%s max_jobs=%d window=%s model=%s", s.queue_name, s.worker_max_jobs,
                  s.schedule_window or "always", s.vlm_model)
-        last_sweep = 0.0
+        last_sweep, last_clock = 0.0, -float("inf")
         loop = asyncio.get_running_loop()
         try:
             while not self.stopping.is_set():
@@ -165,6 +181,9 @@ class Worker:
                     if loop.time() - last_sweep >= self.sweep_every_s:
                         await self.sweep()
                         last_sweep = loop.time()
+                    if loop.time() - last_clock >= s.clock_check_s:
+                        await self.watch_clock()
+                        last_clock = loop.time()
                 except Exception:
                     log.exception("housekeeping failed; trying again next tick")
                 with suppress(TimeoutError):

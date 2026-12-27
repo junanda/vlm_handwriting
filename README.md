@@ -208,6 +208,17 @@ uv run python -m app.retention             # hapus
 
 Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
 
+### Jam server
+
+Timestamp di audit log hanya bisa dipercaya kalau jam server benar (brief R11 butir 4). Server yang sering mati listrik dan kadang tanpa internet bisa menyala dengan jam yang meleset.
+
+- `deploy/chrony/ocr.conf` menyetel chrony agar memakai `id.pool.ntp.org`, langsung mengoreksi jam setiap kali meleset lebih dari 1 detik, dan menyalin waktu ke jam hardware (RTC) supaya jam tetap dekat setelah listrik padam. Untuk lokasi tanpa internet sama sekali tersedia konfigurasi GPS (dalam komentar).
+- Worker memeriksa chrony (atau systemd-timesyncd) setiap `CLOCK_CHECK_S` detik dan mencatat ke audit log saat mulai dan setiap kali status berubah: `clock_synced`, `clock_unsynced`, atau `clock_unknown`. Dari catatan ini terlihat periode mana yang timestamp-nya meragukan.
+- Kalau jam diputar mundur, entri audit log pertama sesudahnya membawa `clock_warning` berisi berapa detik jam mundur. Peringatan itu ikut di-hash, jadi tidak bisa dihapus diam-diam.
+- `GET /healthz` menyertakan status jam, dan UI review menampilkan peringatan kalau jam belum tersinkron. Jam yang meleset tidak menghentikan layanan.
+
+Di Mac tidak ada chrony, jadi statusnya "tidak diketahui". Itu normal untuk pengembangan.
+
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
 Satu halaman tanpa antrean:
@@ -233,8 +244,9 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
 5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
-6. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention --dry-run`.
-7. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
+6. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
+7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention --dry-run`.
+8. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -260,6 +272,8 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `REVIEW_SESSION_H` | `12` | Lama sesi login validator |
 | `REVIEW_SAMPLE_PCT` | `5` | Persentase halaman hijau yang ikut dicek |
 | `COOKIE_SECURE` | `auto` | Cookie Secure; `auto` mengikuti HTTPS atau `X-Forwarded-Proto` |
+| `CLOCK_MAX_OFFSET_S` | `1.0` | Selisih jam (detik) yang dianggap belum tersinkron |
+| `CLOCK_CHECK_S` | `600` | Seberapa sering worker memeriksa jam |
 | `PHOTO_RETENTION_DAYS` | `30` | Hari sebelum foto yang sudah tidak dibutuhkan dihapus; `off` menyimpan semua |
 
 ## Menambah proyek baru
@@ -287,12 +301,13 @@ app/
   audit.py            audit log berantai hash
   users.py            CLI akun dan cek audit log
   retention.py        job penghapusan foto sesuai retensi
+  clock.py            status sinkron jam server (chrony, timesyncd)
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
-deploy/               unit systemd (API, worker, timer retensi) dan contoh env
+deploy/               unit systemd (API, worker, timer retensi), konfigurasi chrony, contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```

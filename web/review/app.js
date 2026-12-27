@@ -62,6 +62,14 @@ async function start() {
   $("#login").hidden = true;
   $("#app").hidden = false;
   $("#who").textContent = `${me.username} (${me.role === "admin" ? "admin" : "validator"})`;
+  const c = me.clock;
+  const warn = $("#clock-warn");
+  // Unknown only matters to whoever runs the server; a clock known to be off matters to everyone.
+  const show = c.synced === false || (c.synced === null && me.role === "admin");
+  warn.textContent = c.synced === false
+    ? `Jam server belum tersinkron (${c.detail}). Waktu di riwayat dan audit log bisa tidak tepat.`
+    : `Status jam server tidak diketahui: ${c.detail}.`;
+  warn.hidden = !show;
   state.profiles = Object.fromEntries(me.profiles.map((p) => [p.name, p.project_name]));
   const sel = $("#f-profile");
   sel.replaceChildren(new Option("Semua", ""), ...me.profiles.map((p) => new Option(short(p.project_name), p.name)));
