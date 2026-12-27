@@ -1,0 +1,19 @@
+# Queue worker. Runs pages through the inference server (vLLM / llama.cpp) one slot at a time.
+[Unit]
+Description=OCR tulisan tangan - worker antrean
+After=network-online.target postgresql.service rabbitmq-server.service
+Wants=network-online.target
+
+[Service]
+User=ocr
+WorkingDirectory=/opt/ocr
+EnvironmentFile=/etc/ocr/ocr.env
+ExecStart=/opt/ocr/.venv/bin/python -m app.worker
+# SIGTERM: the worker stops consuming and waits up to 25 s; an unfinished page stays unacked and RabbitMQ redelivers it.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

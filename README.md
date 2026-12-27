@@ -1,0 +1,228 @@
+# vlm_handwriting
+
+Mesin OCR untuk halaman tulisan tangan berbahasa Indonesia (logbook, notulensi, catatan pemeriksaan kesehatan) yang berjalan sepenuhnya di server sendiri. Foto halaman dibaca oleh vision-language model (VLM) lokal, lalu hasilnya diisi ke JSON sesuai skema tiap proyek. Halaman yang meragukan dikirim ke reviewer manusia, bukan langsung masuk database.
+
+Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena sebagian dokumen berisi data kesehatan (UU PDP).
+
+## Status
+
+| Bagian | Keadaan |
+| :-- | :-- |
+| Pipeline per halaman: ekstraksi, normalisasi, validasi, gerbang HITL | Selesai (`app/pipeline.py`) |
+| Bake-off model di dataset Kaggle | Selesai, laporan di `reports/` |
+| Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
+| Upload resumable (tus), PWA lapangan, UI review | Belum dibangun |
+| Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Belum; pipeline saat ini memakai Pola 1 (satu model) |
+
+## Arsitektur
+
+```mermaid
+flowchart LR
+  subgraph Lapangan
+    PWA["PWA di HP/iPad<br/>simpan offline, kompres"]
+  end
+  subgraph Server["Server pusat (Ubuntu)"]
+    API["FastAPI<br/>upload dan status"]
+    PG[("PostgreSQL<br/>status, hasil, audit")]
+    MQ[["RabbitMQ<br/>antrean ocr.pages"]]
+    W["Worker<br/>satu halaman per job"]
+    VLM["Server inferensi<br/>vLLM / llama.cpp / mlx-vlm"]
+    RV["UI review HITL"]
+  end
+  PWA -- "unggah saat ada sinyal" --> API
+  API -- "catat halaman" --> PG
+  API -- "page_id" --> MQ
+  MQ -- "maks. WORKER_MAX_JOBS sekaligus" --> W
+  W -- "OpenAI-compatible API" --> VLM
+  W -- "hasil + warna gerbang" --> PG
+  PG -. "kuning / merah" .-> RV
+  PWA -. "cek status" .-> API
+```
+
+PWA dan UI review di diagram belum dibangun. Yang sudah jalan adalah API, RabbitMQ, worker, PostgreSQL, dan server inferensi.
+
+### Alur satu foto
+
+1. HP menyimpan foto di perangkat, lalu mengunggahnya saat ada sinyal dengan `page_id` (UUID) yang dibuat di HP.
+2. API memeriksa file (ukuran, format gambar), menyimpannya di disk, mencatat halaman di PostgreSQL, menaruh `page_id` di RabbitMQ, lalu langsung membalas `202`. API tidak pernah menjalankan model, jadi balasannya datang dalam milidetik.
+3. Worker mengambil halaman dari RabbitMQ sebanyak `WORKER_MAX_JOBS` sekaligus. Halaman lain menunggu di antrean, jadi banyaknya upload tidak menambah beban server inferensi.
+4. Worker menjalankan pipeline, menyimpan hasil (envelope JSON) dan warna gerbang ke PostgreSQL, lalu mengirim ack ke RabbitMQ.
+5. HP mengambil status saat aplikasi dibuka dan ada sinyal. Satu request bisa menanyakan sampai 200 halaman.
+
+### Gerbang HITL
+
+| Warna | Arti | Tindakan |
+| :-- | :-- | :-- |
+| Hijau | Tidak ada error validasi | Diterima otomatis; ambil sampel 5% untuk audit |
+| Kuning | Hanya kata atau kolom yang ragu, atau dua pembacaan berbeda | Reviewer mengoreksi bagian yang disorot |
+| Merah | Aturan proyek atau skema gagal, output terpotong atau berulang, lewat batas waktu | Review penuh atau foto ulang |
+
+### Antrean dan kegagalan
+
+RabbitMQ dipilih karena prioritas, ack per pesan, dan management UI-nya sudah tersedia tanpa kode tambahan.
+
+| Kejadian | Perilaku |
+| :-- | :-- |
+| Banyak foto masuk sekaligus | Semua diterima; worker tetap memproses sesuai `WORKER_MAX_JOBS` |
+| Halaman kesehatan | Prioritas 9 (biasa 1), diproses setelah halaman yang sedang berjalan |
+| Foto terkirim dua kali | `page_id` sama mengembalikan halaman yang sama; file sama dengan id lain diarahkan ke halaman pertama |
+| Server inferensi mati | Dicoba ulang lewat antrean tunda (30 s, 60 s, 120 s, 300 s, 600 s) sampai `RUNTIME_WAIT_H`, lalu `failed` |
+| Error dari halaman (file rusak) | Dicoba `JOB_MAX_TRIES` kali, lalu `failed` dengan gerbang merah |
+| Halaman terlalu lama (model mengulang teks) | Dihentikan di `PAGE_TIMEOUT_S`, gerbang merah, antrean jalan terus |
+| Worker mati di tengah halaman | Pesan belum di-ack, RabbitMQ mengirimnya lagi ke worker berikutnya |
+| RabbitMQ restart | Antrean durable; worker dan API menyambung ulang sendiri |
+| API gagal menaruh pesan | Halaman sudah tercatat; worker menaruhnya ke antrean dalam ±2 menit |
+| Server tanpa GPU | `SCHEDULE_WINDOW=19:00-06:00`: upload diterima kapan saja, diproses malam hari |
+
+Antrean tunda adalah satu queue per langkah (`ocr.pages.retry.30s` dan seterusnya) dengan TTL tetap yang dikembalikan ke `ocr.pages` lewat dead-letter. Langkahnya tetap karena RabbitMQ hanya mengeluarkan pesan kedaluwarsa dari kepala antrean.
+
+## Hasil uji model
+
+Diuji di MacBook Pro M1 Pro 32 GB dengan mlx-vlm 0.8.6, gambar maks. 1600 px, temperature 0, pada 55 halaman dataset Kaggle Appen (10 halaman tulisan tangan). Laporan lengkap: `reports/kaggle-ocr-eval-20261227.md`.
+
+| Model (MLX) | Parameter | Memori puncak | Akurasi karakter tulisan tangan | Word F1 formulir | Detik/halaman tulisan tangan |
+| :-- | --: | --: | --: | --: | --: |
+| GLM-OCR 8-bit | 1,1 B | 4,3 GB | 97,3% | 98% | 5,1 |
+| Qwen3-VL-4B 4-bit | 4,4 B | 5,8 GB | 98,8% | 85% | 6,6 |
+| Qwen2.5-VL-7B 4-bit | 8,3 B | 8,3 GB | 98,8% | 89% | 12,3 |
+
+Akurasi karakter dihitung sebagai 1 dikurangi median CER per halaman. Dengan hanya 10 halaman tulisan tangan, selisih di bawah ±3% belum bermakna.
+
+Confidence model saja menangkap 59–69% kata yang salah baca. Aturan `conf < 0,7 atau berbeda dengan model kedua` menangkap 85% kesalahan GLM-OCR dengan 12% kata yang perlu dicek. Karena itu profil kesehatan dibaca dua kali.
+
+## Spesifikasi server
+
+Rekomendasi: dua model (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di GPU 16 GB. Angka GPU adalah perkiraan; yang diukur baru Mac.
+
+| Komponen | 1 model (Qwen3-VL-4B) | 2 model (GLM-OCR + Qwen3-VL-4B) |
+| :-- | :-- | :-- |
+| GPU | 12 GB, Qwen3 versi FP8/AWQ | 16 GB, Qwen3 versi FP8/AWQ (24 GB untuk BF16) |
+| CPU | 6–8 core | 8–12 core |
+| RAM | 32 GB | 32 GB minimum, 64 GB lebih lega |
+| Disk | NVMe 512 GB, LUKS | NVMe 1 TB, LUKS |
+| Daya | UPS ≥1000 VA | UPS ≥1500 VA |
+
+Untuk pengembangan, dua model berjalan bersama di Mac M1 Pro 32 GB (±10 GB memori puncak). Mac 16 GB seharusnya cukup untuk satu model, tetapi belum diuji.
+
+## Stack
+
+| Lapisan | Pilihan |
+| :-- | :-- |
+| Model | GLM-OCR, Qwen3-VL-4B-Instruct (Qwen2.5-VL-7B sebagai pembanding) |
+| Server inferensi | mlx-vlm (Mac), vLLM (GPU NVIDIA), llama.cpp (CPU); semua lewat API OpenAI-compatible |
+| API | FastAPI, Uvicorn |
+| Antrean | RabbitMQ 4 (aio-pika) |
+| Database | PostgreSQL 16 (asyncpg) |
+| Validasi | JSON Schema per proyek + aturan di `schemas/*.json` |
+| Bahasa | Python 3.12+, dikelola dengan uv |
+
+Ganti server inferensi cukup dengan mengubah `VLM_BASE_URL` dan `VLM_MODEL`; kode worker sama di Mac dan Ubuntu.
+
+## Menjalankan
+
+Kebutuhan: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, dan Mac Apple Silicon untuk mlx-vlm (atau server vLLM/llama.cpp yang bisa dijangkau).
+
+```bash
+uv sync
+uv run hf download mlx-community/Qwen3-VL-4B-Instruct-4bit   # sekali, butuh internet
+docker compose -p ocr up -d                                   # PostgreSQL :5433, RabbitMQ :5673, UI :15673
+```
+
+Port dev sengaja digeser dari bawaan supaya tidak bentrok dengan PostgreSQL atau RabbitMQ lain di mesin yang sama.
+
+Jalankan tiga proses di terminal terpisah:
+
+```bash
+./scripts/run_mac_server.sh                                   # server model, port 8000
+uv run uvicorn app.api:app --host 127.0.0.1 --port 8100       # API
+uv run python -m app.worker                                   # worker
+```
+
+Unggah satu halaman dan cek hasilnya:
+
+```bash
+PAGE=$(uuidgen | tr A-Z a-z)
+curl -F file=@dataset/smoke/smoke_logbook_01.jpg -F profile=logbook_operasional \
+     -F page_id=$PAGE 127.0.0.1:8100/v1/pages
+curl 127.0.0.1:8100/v1/pages/$PAGE          # queued, processing, lalu done dengan gate
+curl 127.0.0.1:8100/v1/pages/$PAGE/result   # envelope JSON
+curl 127.0.0.1:8100/v1/queue                # isi antrean dan jumlah halaman per status
+```
+
+Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
+
+Satu halaman tanpa antrean:
+
+```python
+from app.pipeline import process_page
+envelope = process_page("dataset/smoke/smoke_logbook_01.jpg", "logbook_operasional")
+```
+
+### Tes
+
+```bash
+docker compose -p ocr up -d
+uv run pytest
+```
+
+Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai PostgreSQL dan RabbitMQ dari compose (tiap tes memakai schema dan queue sendiri) dan dilewati kalau layanan belum jalan. Tes tidak memanggil model.
+
+### Server Ubuntu
+
+1. Pasang PostgreSQL dan RabbitMQ dari apt, buat user dan database `ocr`, dan biarkan keduanya hanya mendengar di 127.0.0.1.
+2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
+3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
+4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
+
+## Konfigurasi
+
+Semua pengaturan dibaca dari environment di `app/config.py`.
+
+| Variabel | Bawaan | Fungsi |
+| :-- | :-- | :-- |
+| `VLM_BASE_URL` | `http://127.0.0.1:8000/v1` | Server inferensi |
+| `VLM_MODEL` | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | Nama model yang disajikan |
+| `IMG_MAX_SIDE` | `1600` | Sisi terpanjang gambar yang dikirim ke model |
+| `DATABASE_URL` | `postgresql://ocr:ocr@127.0.0.1:5433/ocr` | PostgreSQL |
+| `AMQP_URL` | `amqp://ocr:ocr@127.0.0.1:5673/` | RabbitMQ |
+| `WORKER_MAX_JOBS` | `1` | Halaman diproses sekaligus; GPU 2–4, CPU atau Mac 1 |
+| `PAGE_TIMEOUT_S` | `900` | Batas waktu satu halaman |
+| `JOB_MAX_TRIES` | `3` | Percobaan untuk error dari halaman |
+| `RUNTIME_WAIT_H` | `24` | Lama menunggu server inferensi yang mati |
+| `RETRY_STEPS_S` | `30,60,120,300,600` | Langkah antrean tunda |
+| `SCHEDULE_WINDOW` | kosong | Jam proses, misalnya `19:00-06:00` |
+| `API_TOKEN` | kosong | Token bearer; wajib diisi di server |
+| `MAX_UPLOAD_MB` | `25` | Batas ukuran foto |
+| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto |
+
+## Menambah proyek baru
+
+Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, dan `"self_consistency": true` bila setiap halaman perlu dibaca dua kali. Tidak perlu mengubah kode.
+
+## Struktur
+
+```
+app/
+  config.py           pengaturan dari environment
+  schema_registry.py  memuat schemas/*.json
+  extractor.py        klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
+  validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
+  pipeline.py         satu halaman: ekstraksi, normalisasi, validasi, envelope v2
+  store.py            tabel pages di PostgreSQL
+  broker.py           topologi RabbitMQ dan publish
+  jobs.py             prioritas, jendela jadwal, backoff
+  worker.py           worker antrean
+  api.py              API upload dan status
+schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
+scripts/              server model, benchmark, evaluasi Kaggle, laporan
+reports/              hasil uji Fase 0
+deploy/               unit systemd dan contoh env
+tests/                pytest
+dataset/              hanya contoh sintetis; lihat dataset/README.md
+```
+
+## Data
+
+Repositori ini hanya berisi gambar contoh sintetis di `dataset/smoke/`. Foto asli, data latih Kaggle, hasil run, dan upload tidak di-commit (lihat `.gitignore`). Untuk pengujian pakai data dummy, jangan data pasien asli.
+
+Dokumen perancangan lengkap ada di `project-brief-ocr-tulisan-tangan.md`, termasuk keputusan arsitektur di Lampiran D.

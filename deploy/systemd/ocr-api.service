@@ -1,0 +1,18 @@
+# Upload & status API. Copy to /etc/systemd/system/, adjust paths/user, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ocr-api
+[Unit]
+Description=OCR tulisan tangan - API upload & status
+After=network-online.target postgresql.service rabbitmq-server.service
+Wants=network-online.target
+
+[Service]
+User=ocr
+WorkingDirectory=/opt/ocr
+EnvironmentFile=/etc/ocr/ocr.env
+# Behind Caddy (TLS) on the same host; never expose this port directly.
+ExecStart=/opt/ocr/.venv/bin/uvicorn app.api:app --host 127.0.0.1 --port 8100
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
