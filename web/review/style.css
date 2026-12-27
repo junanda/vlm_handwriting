@@ -147,6 +147,7 @@ kbd { font: inherit; font-size: 0.75rem; font-weight: 400; opacity: 0.8; margin-
 .viewer-tools { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .stage { position: relative; flex: 1; overflow: hidden; background: #e6e1d5; cursor: grab; touch-action: none; }
 .stage.dragging { cursor: grabbing; }
+.photo-gone { position: absolute; inset: 0; margin: auto; height: fit-content; max-width: 32ch; text-align: center; color: var(--muted); }
 .stage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; max-width: none; }
 
 .editor { display: flex; flex-direction: column; min-height: 0; }

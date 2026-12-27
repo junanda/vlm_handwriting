@@ -15,6 +15,10 @@ def _bool(name: str, default: str) -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _days(value: str) -> float | None:
+    return None if value.strip().lower() in ("", "off", "none", "never") else float(value)
+
+
 @dataclass(frozen=True)
 class Settings:
     vlm_base_url: str = field(default_factory=lambda: os.getenv("VLM_BASE_URL", "http://127.0.0.1:8000/v1"))
@@ -53,6 +57,10 @@ class Settings:
     # "HH:MM-HH:MM", may cross midnight ("19:00-06:00"). The worker only consumes inside it;
     # uploads are accepted at any time. Empty means process on arrival.
     schedule_window: str = field(default_factory=lambda: os.getenv("SCHEDULE_WINDOW", ""))
+
+    # Photos are deleted this many days after a reviewer's decision, or after a green page was accepted
+    # without review. "off" keeps photos. A profile can set its own "photo_retention_days".
+    photo_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("PHOTO_RETENTION_DAYS", "30")))
 
     # Review UI (web/review). A session cookie lasts this long.
     review_session_h: float = field(default_factory=lambda: float(os.getenv("REVIEW_SESSION_H", "12")))
