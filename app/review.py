@@ -56,6 +56,15 @@ class Decision(BaseModel):
     accept_issues: bool = False
 
 
+def sample_sql(alias: str = "p", param: str = "$2") -> str:
+    """Green pages picked for the spot check: stable per page, about REVIEW_SAMPLE_PCT of them."""
+    return f"get_byte(decode(md5({alias}.page_id::text), 'hex'), 0) < {param}"
+
+
+def sample_below(pct: float) -> int:
+    return round(pct * 256 / 100)
+
+
 def _path(p: str) -> str:
     return re.sub(r"\.(\d+)(?=\.|$)", r"[\1]", p)
 
@@ -119,7 +128,7 @@ def _jpeg(path: Path) -> bytes:
 
 
 def add_routes(app: FastAPI, s: Settings, db) -> None:
-    sample_below = round(s.review_sample_pct * 256 / 100)
+    below = sample_below(s.review_sample_pct)
 
     async def current_user(request: Request, pool=Depends(db)):
         user = await auth.session_user(pool, request.cookies.get(COOKIE))
@@ -186,8 +195,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         allowed = None if user["role"] == "admin" else list(user["projects"])
         if profile:
             allowed = [profile] if allowed is None or profile in allowed else []
-        needs = ("(p.status = 'failed' OR p.gate IN ('yellow', 'red') OR "
-                 "(p.gate = 'green' AND get_byte(decode(md5(p.page_id::text), 'hex'), 0) < $2))")
+        needs = f"(p.status = 'failed' OR p.gate IN ('yellow', 'red') OR (p.gate = 'green' AND {sample_sql()}))"
         base = f"""FROM pages p WHERE p.status IN ('done', 'failed')
                    AND ($1::text[] IS NULL OR p.profile = ANY($1)) AND {needs}"""
         if queue == "todo":
@@ -199,12 +207,12 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
                        p.reviewed_at, p.created_at, p.finished_at, jsonb_array_length(p.review_reasons) AS n_issues
                 {base} AND {where} AND ($3::text IS NULL OR p.gate = $3)
                 ORDER BY {order} LIMIT $4 OFFSET $5""",
-            allowed, sample_below, gate, max(1, min(limit, 200)), max(0, offset))
+            allowed, below, gate, max(1, min(limit, 200)), max(0, offset))
         counts = await pool.fetchrow(
             f"""SELECT count(*) FILTER (WHERE p.gate = 'red') AS red,
                        count(*) FILTER (WHERE p.gate = 'yellow') AS yellow,
                        count(*) FILTER (WHERE p.gate = 'green') AS green
-                {base} AND p.review_status IS NULL""", allowed, sample_below)
+                {base} AND p.review_status IS NULL""", allowed, below)
         iso = lambda v: v.isoformat(timespec="seconds") if v else None  # noqa: E731
         return {
             "items": [{"page_id": str(r["page_id"]), "profile": r["profile"], "priority": r["priority"],
@@ -222,7 +230,9 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         await audit.record(pool, user["username"], "view", rec["page_id"])
         result = rec["result"] or {}
         return {
-            "page": store.public_view(rec) | {"reviewed_by": rec["reviewed_by"], "version": rec["review_version"]},
+            "page": store.public_view(rec) | {
+                "reviewed_by": rec["reviewed_by"], "version": rec["review_version"],
+                "photo_deleted_at": rec["photo_deleted_at"].isoformat(timespec="seconds") if rec["photo_deleted_at"] else None},
             "profile": {"name": rec["profile"], "project_name": profile["project_name"],
                         "output_schema": profile["output_schema"]},
             "model": {"data": model_data(rec, profile), "name": result.get("model"),
@@ -235,8 +245,8 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     async def image(page_id: str, user=Depends(current_user), pool=Depends(db)):
         rec = await open_page(page_id, user, pool)
         path = Path(rec["path"])
-        if not path.exists():
-            raise HTTPException(410, "foto sudah dihapus dari server")
+        if rec["photo_deleted_at"] or not path.exists():
+            raise HTTPException(410, "foto sudah dihapus dari server sesuai aturan retensi")
         headers = {"Cache-Control": "private, max-age=600"}
         if path.suffix.lower() in BROWSER_FORMATS:
             return FileResponse(path, headers=headers)

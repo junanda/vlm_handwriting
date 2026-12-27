@@ -190,6 +190,24 @@ Keamanan:
 - Login dikunci 15 menit setelah 5 kali salah.
 - Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.users verify-audit`.
 
+### Retensi foto
+
+Foto dihapus dari server setelah tidak dibutuhkan lagi, sesuai brief §1 butir 5 dan R11 butir 6:
+
+- `PHOTO_RETENTION_DAYS` hari (bawaan 30) setelah validator menyetujui atau meminta foto ulang;
+- `PHOTO_RETENTION_DAYS` hari setelah halaman hijau selesai, kalau halaman itu tidak terpilih sebagai sampel.
+
+Halaman yang masih menunggu review (kuning, merah, gagal, sampel hijau) tetap menyimpan fotonya. Baris halaman, data hasil baca, versi yang sudah dicek, dan sha256 foto tetap disimpan. Setiap penghapusan dicatat di audit log beserta alasannya. Job hanya menghapus file di dalam `UPLOAD_DIR`; path di luar folder itu ditolak dan job keluar dengan kode 1.
+
+Tiap proyek bisa memakai aturan sendiri lewat `"photo_retention_days"` di file skemanya, misalnya `7` untuk catatan kesehatan. `null` berarti foto proyek itu disimpan terus (misalnya untuk data latih).
+
+```bash
+uv run python -m app.retention --dry-run   # daftar foto yang akan dihapus
+uv run python -m app.retention             # hapus
+```
+
+Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
+
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
 Satu halaman tanpa antrean:
@@ -215,7 +233,8 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
 5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
-6. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
+6. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention --dry-run`.
+7. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -241,10 +260,11 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `REVIEW_SESSION_H` | `12` | Lama sesi login validator |
 | `REVIEW_SAMPLE_PCT` | `5` | Persentase halaman hijau yang ikut dicek |
 | `COOKIE_SECURE` | `auto` | Cookie Secure; `auto` mengikuti HTTPS atau `X-Forwarded-Proto` |
+| `PHOTO_RETENTION_DAYS` | `30` | Hari sebelum foto yang sudah tidak dibutuhkan dihapus; `off` menyimpan semua |
 
 ## Menambah proyek baru
 
-Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, dan `"self_consistency": true` bila setiap halaman perlu dibaca dua kali. Tidak perlu mengubah kode.
+Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode.
 
 ## Struktur
 
@@ -266,12 +286,13 @@ app/
   auth.py             akun validator, scrypt, sesi
   audit.py            audit log berantai hash
   users.py            CLI akun dan cek audit log
+  retention.py        job penghapusan foto sesuai retensi
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
-deploy/               unit systemd dan contoh env
+deploy/               unit systemd (API, worker, timer retensi) dan contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```

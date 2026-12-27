@@ -12,6 +12,12 @@ const short = (name) => name.split(" / ")[0];
 
 const state = { queue: "todo", items: [], current: null, profiles: {}, detail: null };
 const viewer = new Viewer($("#stage"), $("#photo"));
+$("#photo").addEventListener("error", () => {
+  if (!$("#photo").getAttribute("src")) return;
+  $("#photo").hidden = true;
+  $("#photo-gone").textContent = "Foto tidak bisa dimuat dari server.";
+  $("#photo-gone").hidden = false;
+});
 const form = new SchemaForm($("#form"), () => scheduleCheck());
 
 class ApiError extends Error {
@@ -147,7 +153,16 @@ async function openPage(id) {
   $("#placeholder").hidden = true;
   $("#viewer").hidden = false;
   $("#editor").hidden = false;
-  viewer.load(`/v1/review/pages/${id}/image`);
+  const gone = $("#photo-gone");
+  if (d.page.photo_deleted_at) {
+    $("#photo").hidden = true;
+    gone.textContent = `Foto sudah dihapus pada ${fmt(d.page.photo_deleted_at)} sesuai aturan retensi. Data hasil baca tetap tersimpan.`;
+    gone.hidden = false;
+  } else {
+    $("#photo").hidden = false;
+    gone.hidden = true;
+    viewer.load(`/v1/review/pages/${id}/image`);
+  }
 
   const p = d.page;
   $("#page-title").textContent = d.profile.project_name;

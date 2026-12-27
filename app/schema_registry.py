@@ -23,6 +23,9 @@ def _check_profile(name: str, profile: dict) -> None:
     if missing:
         raise SchemaProfileError(f"{name}: missing keys {sorted(missing)}")
     Draft202012Validator.check_schema(profile["output_schema"])
+    days = profile.get("photo_retention_days", 0)
+    if days is not None and (isinstance(days, bool) or not isinstance(days, (int, float)) or days < 0):
+        raise SchemaProfileError(f"{name}: photo_retention_days must be a number >= 0 or null (keep forever)")
     doc_type_enum = profile["output_schema"]["properties"]["document_type"].get("enum")
     if doc_type_enum and set(doc_type_enum) != set(profile["allowed_document_types"]):
         raise SchemaProfileError(f"{name}: document_type enum differs from allowed_document_types")
