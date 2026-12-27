@@ -176,7 +176,7 @@ async function openPage(id) {
   $("#page-title").textContent = d.profile.project_name;
   $("#page-meta").textContent = [
     `Diunggah ${fmt(p.created_at)}`,
-    d.model.name ? `dibaca ${d.model.name.split("/").pop()}` : null,
+    d.model.name ? `dibaca ${d.model.name.split(" + ").map((m) => m.split("/").pop()).join(" lalu ")}` : null,
     p.latency_s ? `${Math.round(p.latency_s)} detik` : null,
   ].filter(Boolean).join(" · ");
   const st = $("#page-state");
@@ -189,6 +189,8 @@ async function openPage(id) {
     st.textContent += ` Sudah ${p.review_status === "approved" ? "disetujui" : "diminta foto ulang"} oleh ${p.reviewed_by}, ${fmt(p.reviewed_at)}.`;
   }
 
+  $("#ocr").hidden = !d.model.ocr_text;
+  $("#ocr-text").textContent = d.model.ocr_text ?? "";
   form.render(d.profile.output_schema, d.reviewed ?? d.model.data, d.reviewed ? [] : d.issues);
   resetDecision();
   loadHistory(id);

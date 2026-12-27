@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator
 
 from .config import get_settings
 
+PIPELINES = ("pola1", "pola2")
 REQUIRED_KEYS = {"project_id", "project_name", "schema_version", "allowed_document_types", "output_schema"}
 
 
@@ -26,6 +27,8 @@ def _check_profile(name: str, profile: dict) -> None:
     days = profile.get("photo_retention_days", 0)
     if days is not None and (isinstance(days, bool) or not isinstance(days, (int, float)) or days < 0):
         raise SchemaProfileError(f"{name}: photo_retention_days must be a number >= 0 or null (keep forever)")
+    if profile.get("pipeline", "pola1") not in PIPELINES:
+        raise SchemaProfileError(f"{name}: pipeline must be one of {PIPELINES}")
     doc_type_enum = profile["output_schema"]["properties"]["document_type"].get("enum")
     if doc_type_enum and set(doc_type_enum) != set(profile["allowed_document_types"]):
         raise SchemaProfileError(f"{name}: document_type enum differs from allowed_document_types")

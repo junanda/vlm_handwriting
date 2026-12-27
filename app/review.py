@@ -238,6 +238,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
             "profile": {"name": rec["profile"], "project_name": profile["project_name"],
                         "output_schema": profile["output_schema"]},
             "model": {"data": model_data(rec, profile), "name": result.get("model"),
+                      "pipeline": result.get("pipeline", "pola1"), "ocr_text": result.get("ocr_text"),
                       "quality": result.get("quality"), "processed_at": result.get("processed_at")},
             "reviewed": rec["reviewed"],
             "issues": issues_of(rec),

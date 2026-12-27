@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app.confidence import word_confidences  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.extractor import VLMClient  # noqa: E402
 from eval_kaggle_ocr import DEFAULT_DATA, HANDWRITTEN, MODELS, load_items, normalize, score  # noqa: E402
@@ -29,8 +30,6 @@ from eval_kaggle_ocr import DEFAULT_DATA, HANDWRITTEN, MODELS, load_items, norma
 PARTNER = {"glm-ocr": "qwen3vl-4b", "qwen3vl-4b": "glm-ocr", "qwen25vl-7b": "glm-ocr"}
 THRESHOLDS = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999]
 BINS = [0, 0.5, 0.7, 0.8, 0.9, 0.95, 0.99, 0.999, 1.0001]
-_TAG = re.compile(r"<[^>]+>")
-_WORD = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 def run(args) -> None:
@@ -54,38 +53,6 @@ def run(args) -> None:
                                 "tokens": r.token_logprobs}, ensure_ascii=False) + "\n")
             f.flush()
             print(f"[{args.model}] {n}/{len(items)} {r.latency_s:.1f}s tok={len(r.token_logprobs)} {r.error or ''}", flush=True)
-
-
-def word_confidences(content: str, tokens: list) -> list[tuple[str, float]]:
-    """Map token probabilities onto the words of the output text."""
-    text = "".join(t for t, _ in tokens)
-    if text != content:  # tokens should reproduce the text; if not, align by searching forward
-        spans, pos = [], 0
-        for t, lp in tokens:
-            i = content.find(t, pos) if t else -1
-            if i < 0:
-                spans.append((pos, pos, lp))
-            else:
-                spans.append((i, i + len(t), lp))
-                pos = i + len(t)
-    else:
-        spans, pos = [], 0
-        for t, lp in tokens:
-            spans.append((pos, pos + len(t), lp))
-            pos += len(t)
-    masked = _TAG.sub(lambda m: " " * len(m.group()), content)  # ignore HTML/markup words
-    words, j = [], 0
-    for m in _WORD.finditer(masked):
-        a, b = m.span()
-        while j < len(spans) and spans[j][1] <= a:
-            j += 1
-        k, lps = j, []
-        while k < len(spans) and spans[k][0] < b:
-            lps.append(spans[k][2])
-            k += 1
-        if lps:
-            words.append((m.group().lower(), math.exp(min(lps))))
-    return words
 
 
 def label_words(words: list[tuple[str, float]], ref: str) -> list[tuple[str, float, bool]]:

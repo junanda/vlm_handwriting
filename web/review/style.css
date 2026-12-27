@@ -175,6 +175,7 @@ kbd { font: inherit; font-size: 0.75rem; font-weight: 400; opacity: 0.8; margin-
 
 .history { padding: 4px 16px 8px; font-size: 0.85rem; border-top: 1px solid var(--line); }
 .history summary { cursor: pointer; padding: 6px 0; color: var(--muted); }
+.ocr-text { margin: 0 0 8px; max-height: 30vh; overflow: auto; white-space: pre-wrap; font-size: 0.85rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 .history ol { margin: 0; padding-left: 18px; color: var(--muted); }
 
 .decide { padding: 10px 16px; border-top: 2px solid var(--ink); background: var(--paper); display: grid; gap: 10px; }
