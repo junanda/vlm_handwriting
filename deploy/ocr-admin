@@ -1,0 +1,33 @@
+#!/bin/sh
+# Run the operator commands on the server with the same settings and user as the services.
+# Install: sudo install -m 755 deploy/ocr-admin /usr/local/bin/ocr-admin
+#
+#   sudo ocr-admin users add rina --projects catatan_kesehatan,logbook_operasional
+#   sudo ocr-admin users list
+#   sudo ocr-admin retention --dry-run
+#
+# /etc/ocr/ocr.env is readable by root only. systemd reads it here exactly as it does for the units,
+# then runs the command as user ocr.
+set -eu
+
+case "${1:-}" in
+  users) module=users_cli ;;
+  retention) module=retention_cli ;;
+  *) echo "pakai: sudo ocr-admin users|retention [pilihan]" >&2; exit 2 ;;
+esac
+shift
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "jalankan dengan sudo" >&2
+  exit 1
+fi
+if [ ! -r /etc/ocr/ocr.env ]; then
+  echo "/etc/ocr/ocr.env tidak ada; salin dari deploy/ocr.env.example" >&2
+  exit 1
+fi
+
+# --pty for the password prompt, --pipe when input or output is redirected.
+if [ -t 0 ] && [ -t 1 ]; then io=--pty; else io=--pipe; fi
+exec systemd-run --quiet --wait --collect "$io" --uid=ocr --working-directory=/opt/ocr \
+  --property=EnvironmentFile=/etc/ocr/ocr.env \
+  /opt/ocr/.venv/bin/python -m "app.entrypoints.$module" "$@"
