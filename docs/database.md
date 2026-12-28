@@ -9,11 +9,11 @@ Kode memakai asyncpg dengan SQL langsung, bukan SQLAlchemy atau ORM lain. Bentuk
 | Yang ditentukan | Tempat |
 | :-- | :-- |
 | Tabel, indeks, trigger | `SCHEMA` di `app/adapters/db/connection.py` |
-| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `events.py`, `users.py`, `audit.py` |
-| Isi permintaan HTTP | Model Pydantic di `app/entrypoints/review_routes.py` |
+| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `events.py`, `users.py`, `model_config.py`, `audit.py` |
+| Isi permintaan HTTP | Model Pydantic di `app/entrypoints/review_routes.py` dan `admin_routes.py` |
 | Isian tiap jenis buku | JSON Schema di `schemas/*.json` |
 
-Alasannya: hanya ada enam tabel, isi halaman berbeda per jenis buku sehingga disimpan sebagai JSON, dan beberapa bagian memakai fitur khusus PostgreSQL (`LISTEN/NOTIFY`, trigger, `ON CONFLICT`, advisory lock). ORM layak dipertimbangkan lagi bila jumlah tabel dan relasinya bertambah banyak.
+Alasannya: hanya ada delapan tabel, isi halaman berbeda per jenis buku sehingga disimpan sebagai JSON, dan beberapa bagian memakai fitur khusus PostgreSQL (`LISTEN/NOTIFY`, trigger, `ON CONFLICT`, advisory lock). ORM layak dipertimbangkan lagi bila jumlah tabel dan relasinya bertambah banyak.
 
 ## Hubungan antartabel
 
@@ -25,6 +25,8 @@ erDiagram
   pages |o..o{ page_events : "page_id"
   pages |o..o{ audit_log : "page_id"
   worker_status }o..o{ pages : "pages"
+  model_config |o..o{ pages : "config_version"
+  pages |o..o{ config_tests : "page_id"
   pages {
     uuid page_id PK
     text profile
@@ -52,6 +54,15 @@ erDiagram
     text actor
     text action
     text hash
+  }
+  model_config {
+    integer version PK
+    jsonb settings
+  }
+  config_tests {
+    uuid test_id PK
+    uuid page_id
+    jsonb settings
   }
   worker_status {
     text worker_id PK
@@ -90,6 +101,7 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | `reviewed_at` | timestamp with time zone | Waktu keputusan |
 | `review_note` | text | Catatan, misalnya alasan foto ulang |
 | `review_version` | integer | Naik setiap keputusan; mencegah dua validator saling menimpa |
+| `config_version` | integer | Versi `model_config` saat terakhir dibaca; `0` berarti environment. Kosong bila belum dibaca |
 | `photo_deleted_at` | timestamp with time zone | Waktu foto dihapus job retensi. Barisnya tetap ada |
 
 ```mermaid
@@ -146,6 +158,36 @@ Satu baris per worker yang berjalan, diperbarui setiap beberapa detik. Worker ya
 | `pages` | ARRAY | `uuid[]`, halaman yang sedang dikerjakan |
 | `config` | jsonb | Konfigurasi model yang dipakai worker, tanpa rahasia |
 
+## `model_config`
+
+Pengaturan model yang disimpan admin dari dashboard. Setiap perubahan adalah baris baru; trigger menolak UPDATE dan DELETE. Worker membaca versi terbaru sebelum setiap halaman. Tabel kosong berarti semua dari environment.
+
+| Kolom | Tipe | Isi |
+| :-- | :-- | :-- |
+| `version` | integer | Kunci utama, naik satu setiap perubahan |
+| `created_at` | timestamp with time zone | Waktu disimpan |
+| `created_by` | text | Admin yang menyimpan |
+| `settings` | jsonb | Semua pengaturan yang bisa diubah, atau `{}` untuk mengikuti environment |
+| `changes` | jsonb | `{"nama": [lama, baru]}`, dibanding yang berlaku saat itu |
+| `restored_from` | integer | Versi yang dipakai lagi; `0` berarti environment. Kosong bila diisi lewat form |
+
+## `config_tests`
+
+Uji pengaturan pada satu halaman yang sudah ada. Hanya satu uji yang boleh berjalan. Isinya memuat isi halaman, jadi job retensi menghapusnya setelah 7 hari.
+
+| Kolom | Tipe | Isi |
+| :-- | :-- | :-- |
+| `test_id` | uuid | Kunci utama |
+| `page_id` | uuid | Halaman yang dibaca ulang. Baris `pages`-nya tidak berubah |
+| `settings` | jsonb | Pengaturan yang diuji |
+| `status` | text | `queued`, `running`, `done`, `failed` |
+| `result` | jsonb | Hasil baca, bentuknya sama dengan `pages.result` |
+| `error` | text | Alasan gagal |
+| `created_by` | text | Admin yang meminta |
+| `created_at` | timestamp with time zone | Waktu diminta |
+| `started_at` | timestamp with time zone | Waktu diambil worker |
+| `finished_at` | timestamp with time zone | Waktu selesai |
+
 ## `users`
 
 | Kolom | Tipe | Isi |
@@ -181,13 +223,14 @@ Siapa melakukan apa. Trigger menolak UPDATE dan DELETE, dan tiap baris membawa h
 | `prev_hash` | text | Hash baris sebelumnya |
 | `hash` | text | SHA-256 dari `prev_hash` dan isi baris ini |
 
-Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
+Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
 
 ## Trigger
 
 | Trigger | Tabel | Fungsi |
 | :-- | :-- | :-- |
 | `audit_log_append_only` | `audit_log` | Menolak perubahan dan penghapusan |
+| `model_config_append_only` | `model_config` | Menolak perubahan dan penghapusan |
 | `pages_notify` | `pages` | Mengirim `NOTIFY` saat halaman dibuat atau status, gerbang, atau tinjauannya berubah. Isinya hanya ID, jenis buku, dan status; dipakai untuk pembaruan langsung di dashboard |
 
 ## Mengubah skema

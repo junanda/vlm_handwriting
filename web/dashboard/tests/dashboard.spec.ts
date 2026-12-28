@@ -212,7 +212,7 @@ test('proses dan model: admin melihat, validator tidak', async ({ page }) => {
 	await expect(page.getByText('Tidak ada kejadian yang sesuai saringan.')).toBeVisible();
 
 	await page.getByRole('link', { name: 'Model' }).click();
-	await expect(page.getByRole('row', { name: /Model VLM/ })).toContainText('VLM_MODEL');
+	await expect(page.getByRole('row', { name: /Batas waktu satu halaman/ })).toContainText('PAGE_TIMEOUT_S');
 	await expect(page.getByRole('row', { name: /Catatan Kesehatan/i })).toContainText('Ya');
 	await page.getByRole('button', { name: 'Keluar' }).click();
 	await login(page, 'rina', '/admin/proses');

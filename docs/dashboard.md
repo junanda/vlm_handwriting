@@ -80,7 +80,21 @@ Log kejadian proses, terbaru di atas. Untuk mencari masalah, pilih Tingkat "Peri
 
 ### Model (admin)
 
-Pengaturan yang sedang berlaku dan asalnya. Hanya untuk dilihat; mengubahnya dari sini direncanakan di Fase 3. Bila worker dan API memakai nilai berbeda, biasanya salah satunya belum dijalankan ulang.
+Mengubah cara baca (Pola 1 atau Pola 2), model, ukuran gambar, dan batas keyakinan kata OCR.
+
+1. Ubah isian di form. Nilai yang berlaku sekarang tampil di bawah isian yang berubah.
+2. **Uji pengaturan ini** membaca ulang satu halaman yang sudah ada dengan pengaturan baru, tanpa mengubah datanya. Pilih halaman yang sudah dicek validator supaya hasilnya dibandingkan dengan isian yang benar. Uji berjalan juga di luar jadwal proses, dan bergantian dengan halaman lain. Satu halaman belum cukup untuk menilai sebuah model; ulangi pada beberapa halaman.
+3. **Simpan dan pakai.** Berlaku mulai halaman berikutnya, tanpa menjalankan ulang apa pun. Halaman yang sedang dibaca tetap memakai pengaturan lama, dan yang sudah selesai tidak dibaca ulang.
+
+**Riwayat** mencatat siapa mengubah apa. "Pakai lagi" mengembalikan versi lama atau pengaturan server; keduanya tersimpan sebagai versi baru. Versi yang dipakai membaca sebuah halaman tampil di detail halaman itu.
+
+Yang perlu diketahui:
+
+- Model hanya bisa dipilih dari yang ditawarkan server modelnya. Dashboard tidak mengunduh atau menyalakan model.
+- Server hanya bisa dipilih dari `VLM_BASE_URL`, `OCR_BASE_URL`, dan `MODEL_SERVERS` di `/etc/ocr/ocr.env`, supaya akun admin yang bocor tidak bisa mengirim foto ke server lain. Isinya harus sama untuk API dan worker. Bila server yang dipakai dicabut dari daftar, halaman dibaca dengan pengaturan server dan peringatan muncul di menu ini.
+- Setelah ada versi yang disimpan, mengubah `PIPELINE_MODE` atau `VLM_MODEL` di `ocr.env` tidak berpengaruh sampai pengaturan server dipakai lagi.
+- `OCR_PROMPT` hanya diatur di server dan bawaannya ditulis untuk GLM-OCR. Ganti juga bila memakai model OCR lain.
+- Cara baca yang ditulis di skema sebuah buku tetap menang atas pengaturan ini.
 
 ## Untuk pengembang
 
@@ -106,6 +120,7 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `lib/session.svelte.ts` | Pengguna yang sedang masuk |
 | `lib/live.svelte.ts` | Pembaruan langsung dan angka ringkasan |
 | `lib/notify.svelte.ts` | Pesan halaman baru dan notifikasi browser |
+| `lib/ModelForm.svelte`, `lib/ConfigTest.svelte` | Form pengaturan model dan ujinya |
 | `lib/system.svelte.ts` | Kesehatan sistem dan peringatan admin |
 | `lib/uploads.svelte.ts` | Antrean unggah; tetap berjalan saat pindah menu |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |

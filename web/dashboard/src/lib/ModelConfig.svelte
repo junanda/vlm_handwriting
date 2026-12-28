@@ -1,29 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from './api';
-	import { shortName } from './text';
+	import ModelForm from './ModelForm.svelte';
+	import { EDITABLE, NAMES, PATTERNS, valueText, versionName } from './settings';
+	import { dateTime, shortName } from './text';
 	import type { Config } from './types';
 
-	const NAMES: Record<string, string> = {
-		pipeline_mode: 'Cara baca bawaan',
-		vlm_base_url: 'Alamat server model VLM',
-		vlm_model: 'Model VLM',
-		vlm_max_tokens: 'Panjang jawaban maksimal (token)',
-		vlm_timeout_s: 'Batas waktu satu panggilan (detik)',
-		img_max_side: 'Sisi terpanjang gambar untuk VLM (piksel)',
-		ocr_base_url: 'Alamat server model OCR (Pola 2)',
-		ocr_model: 'Model OCR (Pola 2)',
-		ocr_max_side: 'Sisi terpanjang gambar untuk OCR (piksel)',
-		ocr_word_conf: 'Batas keyakinan kata OCR',
-		worker_max_jobs: 'Halaman dibaca sekaligus per worker',
-		page_timeout_s: 'Batas waktu satu halaman (detik)'
-	};
-	const PATTERNS = { pola1: 'Pola 1: foto langsung ke skema', pola2: 'Pola 2: OCR dulu, lalu isi skema' };
-	const text = (name: string, value: string | number) =>
-		name === 'pipeline_mode' ? (PATTERNS[value as keyof typeof PATTERNS] ?? value) : typeof value === 'number' ? value.toLocaleString('id-ID') : value;
+	const EVERY_MS = 10_000;
 
 	let config = $state.raw<Config>();
 	let error = $state('');
+	let saved = $state('');
+	let asking = $state<number>();
+	let restoring = $state(false);
+	let restoreError = $state('');
 
 	async function load() {
 		try {
@@ -33,19 +23,69 @@
 			error = (e as Error).message;
 		}
 	}
+
+	/** Which settings each worker uses; the form keeps what is being typed in it. */
+	async function refreshWorkers() {
+		if (document.hidden || !config) return;
+		const now = await api<Config>('/v1/admin/config').catch(() => undefined);
+		if (now && config) config = now.latest === config.latest ? now : { ...config, workers: now.workers, history: now.history };
+		newest = now?.latest ?? newest;
+	}
+	let newest = $state(0);
+
 	onMount(() => {
 		load();
+		const timer = setInterval(refreshWorkers, EVERY_MS);
+		return () => clearInterval(timer);
 	});
 
+	function use(c: Config) {
+		config = c;
+		newest = c.latest;
+		asking = undefined;
+		saved = `Versi ${c.latest} disimpan dan dipakai mulai halaman berikutnya.`;
+	}
+
+	async function restore(version: number) {
+		restoring = true;
+		restoreError = '';
+		try {
+			use(await api<Config>('/v1/admin/config', { base_version: config!.latest, restore: version }, 'PUT'));
+		} catch (e) {
+			restoreError = (e as Error).message;
+		} finally {
+			restoring = false;
+		}
+	}
+
+	const current = $derived(config?.history.find((h) => h.version === config!.version));
 	const online = $derived(config?.workers.filter((w) => w.online) ?? []);
-	// The worker is what reads pages, so a value it does not share with the API is the one in effect.
-	const others = (name: string) => online.filter((w) => name in w.config && w.config[name] !== config!.settings[name].value);
-	const differs = $derived(config ? Object.keys(config.settings).some((n) => others(n).length) : false);
+	const old = $derived(online.filter((w) => w.config.config_version === undefined));
+	// Comparing makes sense only once a worker has seen the version shown here.
+	const others = (name: string) =>
+		online.filter((w) => w.config.config_version === config!.version && name in w.config && w.config[name] !== config!.settings[name].value);
+	const differs = $derived(config ? Object.keys(config.settings).filter((n) => others(n).length) : []);
+	const fixed = $derived(config ? Object.entries(config.settings).filter(([n]) => !(EDITABLE as readonly string[]).includes(n)) : []);
+	const ownPattern = $derived(config?.profiles.filter((p) => p.pipeline_source === 'profile') ?? []);
 </script>
 
-<p class="intro">
-	Pengaturan yang sedang berlaku. Untuk mengubahnya, sunting <code>/etc/ocr/ocr.env</code> di server, lalu jalankan ulang API dan worker.
-</p>
+{#snippet restoreButton(version: number)}
+	{#if asking === version}
+		<div class="ask">
+			<button class="btn primary" disabled={restoring} onclick={() => restore(version)}>Ya, pakai {versionName(version)}</button>
+			<button class="btn" disabled={restoring} onclick={() => (asking = undefined)}>Batal</button>
+		</div>
+		{#if restoreError}<p class="error" role="alert">{restoreError}</p>{/if}
+	{:else}
+		<button
+			class="link"
+			onclick={() => {
+				asking = version;
+				restoreError = '';
+			}}>Pakai lagi<span class="visually-hidden"> {versionName(version)}</span></button
+		>
+	{/if}
+{/snippet}
 
 {#if error}
 	<p class="notice bad" role="alert">{error}</p>
@@ -53,31 +93,83 @@
 {:else if !config}
 	<p class="muted">Memuat pengaturan...</p>
 {:else}
-	{#if differs}
-		<p class="notice">Ada worker yang memakai nilai berbeda dari API. Jalankan ulang keduanya supaya sama; halaman dibaca dengan nilai milik worker.</p>
-	{:else if !online.length}
-		<p class="notice">Tidak ada worker yang berjalan, jadi nilai di bawah hanya milik API.</p>
-	{/if}
-	<div class="scroll">
-		<table>
-			<thead><tr><th>Pengaturan</th><th>Nilai</th><th>Asal</th></tr></thead>
-			<tbody>
-				{#each Object.entries(config.settings) as [name, s] (name)}
-					<tr>
-						<th scope="row">{NAMES[name] ?? name}</th>
-						<td>
-							{text(name, s.value)}
-							{#each others(name) as w (w.worker_id)}<p class="other">{w.worker_id}: {text(name, w.config[name])}</p>{/each}
-						</td>
-						<td>{s.source === 'environment' ? 'Diatur lewat' : 'Bawaan, bisa diatur lewat'} <code>{s.env}</code></td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+	<p class="intro">
+		{#if current && !config.problem}
+			Yang berlaku sekarang: <strong>versi {current.version}</strong>, disimpan {current.by} pada {dateTime(current.at)}{current.environment
+				? ', mengikuti pengaturan server'
+				: ''}.
+		{:else}
+			Yang berlaku sekarang: <strong>pengaturan server</strong>{config.problem ? '' : ', belum pernah diubah dari dashboard'}.
+		{/if}
+	</p>
+	<div role="status">
+		{#if saved}<p class="saved">{saved}</p>{/if}
+		{#if newest > config.latest}
+			<p class="notice">Admin lain baru saja menyimpan versi {newest}. <button class="link" onclick={load}>Muat ulang pengaturan</button></p>
+		{/if}
+		{#if config.problem}<p class="notice bad">{config.problem} Halaman dibaca dengan pengaturan server.</p>{/if}
+		{#each old as w (w.worker_id)}
+			<p class="notice bad">Worker {w.worker_id} masih versi lama dan mengabaikan pengaturan dari dashboard. Jalankan ulang worker itu.</p>
+		{/each}
+		{#if differs.length}
+			<p class="notice">
+				Ada worker yang memakai nilai berbeda dari API untuk: {differs.map((n) => NAMES[n] ?? n).join(', ')}. Samakan
+				<code>/etc/ocr/ocr.env</code> keduanya, lalu jalankan ulang.
+			</p>
+		{/if}
+		{#if !online.length}<p class="notice">Tidak ada worker yang berjalan, jadi halaman tidak dibaca dan pengaturan tidak bisa diuji.</p>{/if}
 	</div>
+
+	{#key config.latest}
+		<ModelForm
+			{config}
+			onsaved={use}
+			onreload={() => {
+				config = undefined;
+				load();
+			}}
+		/>
+	{/key}
+
+	<section aria-labelledby="history-title">
+		<h2 id="history-title">Riwayat</h2>
+		{#if config.history.length}
+			<div class="scroll">
+				<table>
+					<thead><tr><th>Versi</th><th>Disimpan</th><th>Perubahan</th><th><span class="visually-hidden">Tindakan</span></th></tr></thead>
+					<tbody>
+						{#each config.history as h (h.version)}
+							<tr>
+								<th scope="row" class="num">{h.version}</th>
+								<td>{h.by}, {dateTime(h.at)}</td>
+								<td>
+									{#if h.environment}<p>Kembali mengikuti pengaturan server</p>{:else if h.restored_from}<p>Kembali ke versi {h.restored_from}</p>{/if}
+									{#each Object.entries(h.changes) as [name, [from, to]] (name)}
+										<p>{NAMES[name] ?? name}: {valueText(name, from)} menjadi <strong>{valueText(name, to)}</strong></p>
+									{/each}
+								</td>
+								<td>{#if h.version === config.version}Berlaku sekarang{:else if !h.environment}{@render restoreButton(h.version)}{/if}</td>
+							</tr>
+						{/each}
+						{#if !current?.environment}
+							<tr>
+								<th scope="row">Server</th>
+								<td><code>/etc/ocr/ocr.env</code></td>
+								<td>Pengaturan bawaan server</td>
+								<td>{@render restoreButton(0)}</td>
+							</tr>
+						{/if}
+					</tbody>
+				</table>
+			</div>
+		{:else}
+			<p class="muted">Belum ada perubahan dari dashboard. Setiap perubahan yang disimpan tercatat di sini dan bisa dipakai lagi.</p>
+		{/if}
+	</section>
 
 	<section aria-labelledby="book-title">
 		<h2 id="book-title">Per jenis buku</h2>
+		{#if ownPattern.length}<p class="muted">Cara baca yang diatur di skema bukunya tidak ikut berubah dari sini.</p>{/if}
 		<div class="scroll">
 			<table>
 				<thead><tr><th>Jenis buku</th><th>Cara baca</th><th>Dibaca dua kali</th></tr></thead>
@@ -93,12 +185,42 @@
 			</table>
 		</div>
 	</section>
+
+	<section aria-labelledby="fixed-title">
+		<h2 id="fixed-title">Hanya bisa diubah di server</h2>
+		<p class="muted">Sunting <code>/etc/ocr/ocr.env</code>, lalu jalankan ulang API dan worker.</p>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Pengaturan</th><th>Nilai</th><th>Asal</th></tr></thead>
+				<tbody>
+					{#each fixed as [name, s] (name)}
+						<tr>
+							<th scope="row">{NAMES[name] ?? name}</th>
+							<td>
+								{valueText(name, s.value)}
+								{#each others(name) as w (w.worker_id)}<p class="other">{w.worker_id}: {valueText(name, w.config[name])}</p>{/each}
+							</td>
+							<td>{s.source === 'environment' ? 'Diatur lewat' : 'Bawaan, bisa diatur lewat'} <code>{s.env}</code></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</section>
 {/if}
 
 <style>
 	.intro,
-	.notice {
+	[role='status'] {
 		margin-bottom: 16px;
+	}
+	[role='status'] {
+		display: grid;
+		gap: 8px;
+	}
+	.saved {
+		color: var(--green);
+		font-weight: 600;
 	}
 	tbody th {
 		font-weight: 400;
@@ -107,6 +229,15 @@
 	}
 	td {
 		overflow-wrap: anywhere;
+		vertical-align: top;
+	}
+	tbody th {
+		vertical-align: top;
+	}
+	.ask {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.other {
 		color: var(--yellow);

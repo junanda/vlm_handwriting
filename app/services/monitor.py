@@ -5,10 +5,12 @@ from datetime import datetime
 
 from ..adapters import broker, health
 from ..adapters.db import events, pages, reviews
+from ..adapters.db import model_config as config_store
 from ..adapters.schema_registry import load_profiles
 from ..config import Settings, model_settings, safe_url
 from ..domain.jobs import in_window, next_window_start, parse_window
 from ..domain.sampling import is_sampled, sample_below
+from . import model_config
 
 WORKER_ALIVE_S = 30
 DISK_LOW_PCT = 10
@@ -43,6 +45,7 @@ async def system_health(pool, channel, s: Settings) -> dict:
         except Exception:
             return False
 
+    s = (await model_config.effective(pool, s)).settings
     urls = {"vlm": s.vlm_base_url}
     if s.pipeline_mode == "pola2" or any(p.get("pipeline") == "pola2" for p in load_profiles(s.schemas_dir).values()):
         urls["ocr"] = s.ocr_base_url
@@ -63,9 +66,18 @@ async def system_health(pool, channel, s: Settings) -> dict:
 
 
 async def configuration(pool, s: Settings) -> dict:
-    """Settings of the API process and of each worker: they differ when only one was restarted."""
+    """Settings in effect here and in each worker: they differ when their environments do."""
+    now, history = await model_config.effective(pool, s), await config_store.history(pool)
+    s, chosen = now.settings, now.source == "dashboard"
     return {
-        "settings": model_settings(s),
+        "version": now.version,
+        "latest": history[0]["version"] if history else 0,  # differs when the newest version cannot be used
+        "problem": now.problem,
+        "settings": {k: v | ({"source": "dashboard"} if chosen and k in model_config.EDITABLE else {})
+                     for k, v in model_settings(s).items()},
+        "history": [{"version": r["version"], "at": r["created_at"].isoformat(timespec="seconds"), "by": r["created_by"],
+                     "changes": r["changes"], "restored_from": r["restored_from"], "environment": not r["settings"]}
+                    for r in history],
         "profiles": [{"name": n, "project_name": p["project_name"], "pipeline": p.get("pipeline") or s.pipeline_mode,
                       "pipeline_source": "profile" if p.get("pipeline") else "settings",
                       "self_consistency": bool(p.get("self_consistency"))}

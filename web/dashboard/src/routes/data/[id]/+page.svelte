@@ -8,6 +8,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import Photo from '#lib/Photo.svelte';
 	import Tag from '#lib/Tag.svelte';
+	import { versionName } from '#lib/settings.ts';
 	import { dateTime, pageLabel, reviewLabel, seconds, shortName } from '#lib/text.ts';
 	import type { AuditEntry, PageDetail, PageEvent } from '#lib/types.ts';
 
@@ -16,6 +17,7 @@
 		approve: 'menyetujui',
 		rephoto: 'meminta foto ulang',
 		upload: 'mengunggah',
+		config_test: 'memakai halaman ini untuk menguji pengaturan model',
 		photo_delete: 'menghapus foto sesuai aturan retensi'
 	};
 
@@ -102,7 +104,7 @@
 		<div>
 			<h1>{shortName(detail.profile.project_name)}</h1>
 			<p class="muted">
-				<span class="num">{p.page_id}</span>, diunggah {dateTime(p.created_at)}{#if detail.model.name}, dibaca dengan {detail.model.name}{/if}{p.latency_s ? ` dalam ${seconds(p.latency_s)}` : ''}
+				<span class="num">{p.page_id}</span>, diunggah {dateTime(p.created_at)}{#if detail.model.name}, dibaca dengan {detail.model.name}{p.config_version === null ? '' : ` (${versionName(p.config_version)})`}{/if}{p.latency_s ? ` dalam ${seconds(p.latency_s)}` : ''}
 			</p>
 			<p>
 				<Tag {...pageLabel(p)} />

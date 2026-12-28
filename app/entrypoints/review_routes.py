@@ -72,17 +72,12 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
 
     current_user = session.current_user(db)
 
-    def json_only(request: Request) -> None:
-        # With SameSite=Strict this blocks cross-site form posts; JSON needs a CORS preflight we never allow.
-        if not request.headers.get("content-type", "").startswith("application/json"):
-            raise HTTPException(415, "pakai application/json")
-
     def secure(request: Request) -> bool:
         if s.cookie_secure != "auto":
             return s.cookie_secure.lower() in ("1", "true", "yes")
         return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
 
-    @app.post("/v1/review/login", dependencies=[Depends(json_only)])
+    @app.post("/v1/review/login", dependencies=[Depends(session.json_only)])
     async def login(body: Login, request: Request, response: Response, pool=Depends(db)):
         user, token = await review.login(pool, body.username, body.password, s.review_session_h)
         response.set_cookie(COOKIE, token, max_age=int(s.review_session_h * 3600), httponly=True,
@@ -132,7 +127,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         result = rec["result"] or {}
         return {
             "page": pages.public_view(rec) | {
-                "reviewed_by": rec["reviewed_by"], "version": rec["review_version"],
+                "reviewed_by": rec["reviewed_by"], "version": rec["review_version"], "config_version": rec["config_version"],
                 "photo_deleted_at": rec["photo_deleted_at"].isoformat(timespec="seconds") if rec["photo_deleted_at"] else None},
             "profile": {"name": rec["profile"], "project_name": profile["project_name"],
                         "output_schema": profile["output_schema"]},
@@ -154,12 +149,12 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
             return FileResponse(path, headers=headers)
         return Response(await asyncio.to_thread(_jpeg, path), media_type="image/jpeg", headers=headers)
 
-    @app.post("/v1/review/pages/{page_id}/check", dependencies=[Depends(json_only)])
+    @app.post("/v1/review/pages/{page_id}/check", dependencies=[Depends(session.json_only)])
     async def check_data(page_id: str, body: Check, user=Depends(current_user), pool=Depends(db)):
         rec = await review.open_page(pool, user, page_id)
         return {"issues": review.check(review.clean(body.data), load_profiles(s.schemas_dir)[rec["profile"]])}
 
-    @app.post("/v1/review/pages/{page_id}", dependencies=[Depends(json_only)])
+    @app.post("/v1/review/pages/{page_id}", dependencies=[Depends(session.json_only)])
     async def decide(page_id: str, body: Decision, user=Depends(current_user), pool=Depends(db)):
         rec = await review.open_page(pool, user, page_id)
         profile = load_profiles(s.schemas_dir)[rec["profile"]]

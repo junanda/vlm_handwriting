@@ -100,6 +100,38 @@ CREATE TABLE IF NOT EXISTS worker_status (
     config     jsonb NOT NULL DEFAULT '{}'
 );
 
+-- Model settings chosen in the dashboard. Every change is a new row; '{}' follows the environment.
+CREATE TABLE IF NOT EXISTS model_config (
+    version       integer PRIMARY KEY,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    created_by    text NOT NULL,
+    settings      jsonb NOT NULL,
+    changes       jsonb NOT NULL,                     -- name -> [old, new], against what was in effect then
+    restored_from integer                             -- 0: back to the environment
+);
+CREATE OR REPLACE FUNCTION model_config_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'model_config is append-only'; END $$;
+CREATE OR REPLACE TRIGGER model_config_append_only BEFORE UPDATE OR DELETE ON model_config
+    FOR EACH ROW EXECUTE FUNCTION model_config_append_only();
+-- The version a page was last read with; 0 is the environment, NULL is not read yet or from before this column.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS config_version integer;
+
+-- One stored page read with other settings, to compare. Purged by the retention job.
+CREATE TABLE IF NOT EXISTS config_tests (
+    test_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    page_id     uuid NOT NULL,
+    settings    jsonb NOT NULL,
+    status      text NOT NULL DEFAULT 'queued',       -- 'queued', 'running', 'done' or 'failed'
+    result      jsonb,
+    error       text,
+    created_by  text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    started_at  timestamptz,
+    finished_at timestamptz
+);
+-- At most one unfinished test at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS config_tests_one ON config_tests ((true)) WHERE status IN ('queued', 'running');
+
 -- Tells listening API processes (adapters/db/feed.py) that a page changed. IDs and status only.
 CREATE OR REPLACE FUNCTION pages_notify() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
