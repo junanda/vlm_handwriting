@@ -167,7 +167,7 @@ Batasan yang perlu diketahui:
 
 ### UI review (validator)
 
-Buat akun dulu. Password ditanyakan di terminal (minimal 10 karakter):
+Buat akun dulu. Password ditanyakan di terminal (minimal 10 karakter). Di server, pakai `ocr-admin` (lihat Server Ubuntu):
 
 ```bash
 uv run python -m app.entrypoints.users_cli add rina --projects catatan_kesehatan,logbook_operasional
@@ -283,9 +283,18 @@ Library Python didaftar di `pyproject.toml`, dan versi pastinya dikunci di `uv.l
 3. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
 4. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 5. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
-6. Buat akun validator dengan `python -m app.entrypoints.users_cli add` (lihat UI review).
+6. Pasang `ocr-admin`, lalu buat akun validator. Perintah ini memakai pengaturan di `/etc/ocr/ocr.env` dan user `ocr`, sama seperti service:
+
+   ```bash
+   sudo install -m 755 deploy/ocr-admin /usr/local/bin/ocr-admin
+   sudo ocr-admin users add kepala --role admin
+   sudo ocr-admin users add rina --projects catatan_kesehatan,logbook_operasional
+   sudo ocr-admin users list
+   ```
+
+   Perintah lain: `users passwd NAMA`, `users disable NAMA`, dan `users verify-audit`. Jangan jalankan `python -m app.entrypoints.users_cli` langsung di server, karena perintah itu tidak membaca `ocr.env`.
 7. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
-8. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.entrypoints.retention_cli --dry-run`.
+8. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `sudo ocr-admin retention --dry-run`.
 9. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
@@ -362,7 +371,7 @@ web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
-deploy/               unit systemd (API, worker, timer retensi), konfigurasi chrony, contoh env
+deploy/               unit systemd (API, worker, timer retensi), perintah ocr-admin, konfigurasi chrony, contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```
