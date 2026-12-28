@@ -250,6 +250,18 @@ uv run pytest
 
 Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai PostgreSQL dan RabbitMQ dari compose (tiap tes memakai schema dan queue sendiri) dan dilewati kalau layanan belum jalan. Tes tidak memanggil model.
 
+### Library
+
+Library Python didaftar di `pyproject.toml`, dan versi pastinya dikunci di `uv.lock`.
+
+| Kelompok | Isi | Dipasang oleh |
+| :-- | :-- | :-- |
+| `dependencies` | Yang dipakai `app/` | Semua |
+| `dev` | pytest, httpx | `uv sync` |
+| `tools` | mlx-vlm (hanya di Mac), kagglehub, pyyaml: server model Mac, benchmark, unduh dataset | `uv sync` |
+
+`uv sync` memasang semuanya. Server cukup `uv sync --frozen --no-default-groups`. Tambah library aplikasi dengan `uv add NAMA`, dan library alat bantu dengan `uv add --group tools NAMA`.
+
 ### Dataset uji dan draf label
 
 `scripts/draft_labels.py` mengisi draf label untuk foto di `dataset/fase0/` supaya Anda tinggal mengoreksi, lalu `scripts/bench.py` mengukur akurasi model terhadap label itu. Langkah lengkapnya ada di [dataset/README.md](dataset/README.md).
@@ -257,13 +269,24 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 ### Server Ubuntu
 
 1. Pasang PostgreSQL dan RabbitMQ dari apt, buat user dan database `ocr`, dan biarkan keduanya hanya mendengar di 127.0.0.1.
-2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
-3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
-4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
-5. Buat akun validator dengan `python -m app.entrypoints.users_cli add` (lihat UI review).
-6. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
-7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.entrypoints.retention_cli --dry-run`.
-8. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
+2. Pasang aplikasinya di `/opt/ocr` dengan user `ocr`:
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+   sudo useradd --system --create-home --home-dir /var/lib/ocr ocr
+   sudo install -d -o ocr -g ocr /opt/ocr /srv/ocr/pages
+   sudo -u ocr -H git clone https://github.com/junanda/vlm_handwriting.git /opt/ocr
+   cd /opt/ocr && sudo -u ocr -H uv sync --frozen --no-default-groups --python 3.13
+   ```
+
+   `--no-default-groups` melewati library yang hanya dipakai untuk pengembangan (lihat Library). Untuk memperbarui: `git pull`, ulangi `uv sync` yang sama, lalu `sudo systemctl restart ocr-api ocr-worker`.
+3. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
+4. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
+5. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
+6. Buat akun validator dengan `python -m app.entrypoints.users_cli add` (lihat UI review).
+7. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
+8. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.entrypoints.retention_cli --dry-run`.
+9. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
