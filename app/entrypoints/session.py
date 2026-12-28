@@ -22,3 +22,9 @@ def admin_only(user_dependency):
             raise HTTPException(403, "hanya untuk admin")
         return user
     return admin
+
+
+def json_only(request: Request) -> None:
+    # With SameSite=Strict this blocks cross-site form posts; JSON needs a CORS preflight we never allow.
+    if not request.headers.get("content-type", "").startswith("application/json"):
+        raise HTTPException(415, "pakai application/json")

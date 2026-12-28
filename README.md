@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1 dan notifikasi selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto dan mengubah model dari UI belum dibuat |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1, notifikasi, dan pengaturan model selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto belum dibuat |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
@@ -229,6 +229,9 @@ Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya send
 | `GET /v1/admin/health` | PostgreSQL, RabbitMQ, server model, worker, disk, jam | Admin |
 | `GET /v1/admin/logs` | Kejadian proses, dengan filter | Admin |
 | `GET /v1/admin/config` | Konfigurasi model yang berlaku dan asalnya, tanpa rahasia | Admin |
+| `PUT /v1/admin/config` | Simpan pengaturan model baru, atau pakai lagi versi lama | Admin |
+| `GET /v1/admin/config/servers` | Server dan model yang bisa dipilih | Admin |
+| `POST /v1/admin/config/test`, `GET /v1/admin/config/test/{id}` | Uji pengaturan pada satu halaman, dijalankan worker | Admin |
 
 Isi tiap tabel dijelaskan di [docs/database.md](docs/database.md). Kejadian proses (`page_events`) hanya berisi tahap, durasi, dan jenis error, tidak pernah isi halaman. Job retensi menghapusnya setelah `EVENTS_RETENTION_DAYS` hari.
 
@@ -330,7 +333,7 @@ Library Python didaftar di `pyproject.toml`, dan versi pastinya dikunci di `uv.l
 
 ## Konfigurasi
 
-Semua pengaturan dibaca dari environment di `app/config.py`.
+Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model, ukuran gambar, dan batas keyakinan kata OCR juga bisa diubah admin di dashboard; nilai yang disimpan di sana menang atas environment.
 
 | Variabel | Bawaan | Fungsi |
 | :-- | :-- | :-- |
@@ -340,6 +343,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `PIPELINE_MODE` | `pola1` | `pola1` atau `pola2`; profil bisa memilih sendiri dengan `"pipeline"` |
 | `OCR_BASE_URL` | sama dengan `VLM_BASE_URL` | Server model OCR untuk Pola 2 |
 | `OCR_MODEL` | `mlx-community/GLM-OCR-8bit` | Model OCR untuk Pola 2 |
+| `MODEL_SERVERS` | kosong | Server model lain yang boleh dipilih admin di dashboard, dipisah koma |
 | `OCR_MAX_SIDE` | `1280` | Sisi terpanjang gambar untuk OCR |
 | `OCR_WORD_CONF` | `0.7` | Kata OCR di bawah nilai ini menandai field-nya ragu |
 | `DATABASE_URL` | `postgresql://ocr:ocr@127.0.0.1:5433/ocr` | PostgreSQL |

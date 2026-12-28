@@ -19,11 +19,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..adapters.db import events, pages
+from ..adapters.db import events, model_config, pages
 from ..adapters.schema_registry import load_profiles
 from ..adapters.uploads import Uploads
 from ..config import Settings
 from ..domain.sampling import sample_below
+from .model_config import TEST_KEEP_DAYS
 
 log = logging.getLogger("ocr.retention")
 ACTOR = "retention"
@@ -105,6 +106,7 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
                 pass
         if (s.upload_dir / ".tus").is_dir():
             Uploads(s).expire()
+        await model_config.purge_tests(pool, TEST_KEEP_DAYS)
         if s.events_retention_days is not None:
             rep.events_removed = await events.purge(pool, s.events_retention_days)
     return rep

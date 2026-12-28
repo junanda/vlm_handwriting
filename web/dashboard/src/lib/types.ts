@@ -96,6 +96,8 @@ export interface PageDetail {
 		reviewed_by: string | null;
 		reviewed_at: string | null;
 		photo_deleted_at: string | null;
+		/** 0: the server's own settings; null: not known. */
+		config_version: number | null;
 	};
 	profile: {
 		name: string;
@@ -109,8 +111,36 @@ export interface PageDetail {
 	issues: Issue[];
 }
 
+/** The settings an admin may change. */
+export interface ModelValues {
+	pipeline_mode: 'pola1' | 'pola2';
+	vlm_base_url: string;
+	vlm_model: string;
+	img_max_side: number;
+	ocr_base_url: string;
+	ocr_model: string;
+	ocr_max_side: number;
+	ocr_word_conf: number;
+}
+
+export interface ConfigVersion {
+	version: number;
+	at: string;
+	by: string;
+	changes: Record<string, [string | number, string | number]>;
+	restored_from: number | null;
+	/** Follows the server's settings instead of holding its own. */
+	environment: boolean;
+}
+
 export interface Config {
-	settings: Record<string, { value: string | number; env: string; source: 'environment' | 'default' }>;
+	/** The version in effect; 0 is the server's own settings. */
+	version: number;
+	/** The newest saved version, which a change builds on. Not in effect when there is a `problem`. */
+	latest: number;
+	problem: string | null;
+	settings: Record<string, { value: string | number; env: string; source: 'dashboard' | 'environment' | 'default' }>;
+	history: ConfigVersion[];
 	profiles: {
 		name: string;
 		project_name: string;
@@ -118,5 +148,20 @@ export interface Config {
 		pipeline_source: 'profile' | 'settings';
 		self_consistency: boolean;
 	}[];
-	workers: { worker_id: string; online: boolean; config: Record<string, string | number> }[];
+	/** config_version is missing in a worker from before settings could be changed here. */
+	workers: { worker_id: string; online: boolean; config: Record<string, string | number> & { config_version?: number } }[];
+}
+
+export interface ModelServer {
+	url: string;
+	models: string[] | null;
+}
+
+export interface ConfigTrial {
+	test_id: string;
+	page_id: string;
+	status: 'queued' | 'running' | 'done' | 'failed';
+	error: string | null;
+	settings: ModelValues;
+	result: { data: PageData; gate: Gate; issues: Issue[]; latency_s: number } | null;
 }

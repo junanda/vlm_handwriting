@@ -63,13 +63,14 @@ async def get_pages(pool, page_ids: list[str]) -> dict:
     return {str(r["page_id"]): r for r in rows}
 
 
-async def claim(pool, page_id: str, redelivered: bool):
+async def claim(pool, page_id: str, redelivered: bool, config_version: int | None = None):
     """Mark a page as processing, or return None if another delivery already handled it.
     A redelivered message may take over a page left in 'processing' by a worker that died."""
     return await pool.fetchrow(
-        """UPDATE pages SET status = 'processing', started_at = now(), attempts = attempts + 1, error = NULL
+        """UPDATE pages SET status = 'processing', started_at = now(), attempts = attempts + 1, error = NULL,
+                            config_version = $3
            WHERE page_id = $1 AND (status = 'queued' OR ($2 AND status = 'processing'))
-           RETURNING *""", page_id, redelivered)
+           RETURNING *""", page_id, redelivered, config_version)
 
 
 async def requeue(pool, page_id: str, error: str | None, error_count: int | None = None) -> None:

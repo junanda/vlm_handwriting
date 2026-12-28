@@ -42,6 +42,9 @@ class Settings:
     ocr_prompt: str = field(default_factory=lambda: os.getenv("OCR_PROMPT", "Text Recognition:"))
     # OCR words below this confidence mark the fields that contain them as doubtful (Fase 0: 0.7).
     ocr_word_conf: float = field(default_factory=lambda: float(os.getenv("OCR_WORD_CONF", "0.7")))
+    # More servers an admin may choose in the dashboard, comma separated. The two above are always on the list.
+    model_servers: tuple[str, ...] = field(default_factory=lambda: tuple(
+        u.strip() for u in os.getenv("MODEL_SERVERS", "").split(",") if u.strip()))
     schemas_dir: Path = field(default_factory=lambda: Path(os.getenv("SCHEMAS_DIR", ROOT / "schemas")))
 
     # Upload, queue and worker (brief D.4a). Defaults match docker-compose.yml for development.
@@ -100,7 +103,7 @@ MODEL_SETTINGS = {
 def safe_url(url: str) -> str:
     """Without a user name, password or query string."""
     u = urlsplit(url)
-    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path}"
+    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path.rstrip('/')}"
 
 
 def model_settings(s: Settings) -> dict[str, dict]:

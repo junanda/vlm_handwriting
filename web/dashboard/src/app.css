@@ -146,6 +146,7 @@ th {
 }
 /* Wide tables scroll inside their own box on small screens. */
 .scroll {
+	position: relative; /* or hidden text in a cell widens the page */
 	overflow-x: auto;
 }
 @media (max-width: 700px) {

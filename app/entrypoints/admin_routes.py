@@ -9,7 +9,11 @@
   Admins only:
     GET  /v1/admin/health             PostgreSQL, RabbitMQ, model servers, workers, disk, clock
     GET  /v1/admin/logs               ?page_id=&profile=&stage=&level=&since=&until=&before_id=&limit=
-    GET  /v1/admin/config             model settings in effect and where they come from
+    GET  /v1/admin/config             model settings in effect, where they come from, and earlier versions
+    PUT  /v1/admin/config             {"base_version", "settings": {...}} or {"base_version", "restore": version}
+    GET  /v1/admin/config/servers     servers to choose from and the models they offer
+    POST /v1/admin/config/test        {"page_id", "settings"}: a worker reads that page with these settings
+    GET  /v1/admin/config/test/{id}   its progress and result
 
 One page with its data and photo comes from /v1/review/pages/{id}, which also logs the view.
 """
@@ -21,7 +25,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from ..adapters.db import audit, events, pages, users
 from ..adapters.db.feed import PageFeed
@@ -29,17 +33,52 @@ from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
-from ..services import monitor, review
+from ..services import model_config, monitor, review
 from . import session, upload
 
 PING_S = 15
 HEALTH_CACHE_S = 10
+Side = Annotated[int, Field(ge=512, le=4096)]
+Name = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class ModelValues(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pipeline_mode: Literal["pola1", "pola2"]
+    vlm_base_url: Name
+    vlm_model: Name
+    img_max_side: Side
+    ocr_base_url: Name
+    ocr_model: Name
+    ocr_max_side: Side
+    ocr_word_conf: Annotated[float, Field(ge=0, le=1)]
+
+
+class ConfigChange(BaseModel):
+    base_version: Annotated[int, Field(ge=0)]
+    settings: ModelValues | None = None
+    restore: Annotated[int, Field(ge=0)] | None = None
+
+    @model_validator(mode="after")
+    def one_of(self):
+        if (self.settings is None) == (self.restore is None):
+            raise ValueError("isi settings atau restore, salah satu")
+        return self
+
+
+class ConfigTest(BaseModel):
+    page_id: uuid.UUID
+    settings: ModelValues
 
 
 def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     current_user = session.current_user(db)
     admin = session.admin_only(current_user)
     below = sample_below(s.review_sample_pct)
+
+    @app.exception_handler(model_config.ConfigError)
+    async def config_refused(request: Request, exc: model_config.ConfigError):
+        return JSONResponse({"detail": str(exc)}, status_code=409 if isinstance(exc, model_config.Conflict) else 422)
 
     def feed_of(request: Request, pool) -> PageFeed:
         if getattr(request.app.state, "feed", None) is None:
@@ -104,6 +143,29 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.get("/v1/admin/config", dependencies=[Depends(admin)])
     async def config(pool=Depends(db)):
         return await monitor.configuration(pool, s)
+
+    @app.put("/v1/admin/config", dependencies=[Depends(session.json_only)])
+    async def change_config(request: Request, body: ConfigChange, user=Depends(admin), pool=Depends(db)):
+        await model_config.change(pool, s, user["username"], base=body.base_version, restore=body.restore,
+                                  values=body.settings.model_dump() if body.settings else None)
+        request.app.state.health = None  # it may be about another server now
+        return await monitor.configuration(pool, s)
+
+    @app.get("/v1/admin/config/servers", dependencies=[Depends(admin)])
+    async def config_servers():
+        return await model_config.servers(s)
+
+    @app.post("/v1/admin/config/test", status_code=202, dependencies=[Depends(session.json_only)])
+    async def test_config(body: ConfigTest, user=Depends(admin), pool=Depends(db)):
+        return {"test_id": await model_config.request_test(pool, s, user, str(body.page_id), body.settings.model_dump(),
+                                                           monitor.WORKER_ALIVE_S)}
+
+    @app.get("/v1/admin/config/test/{test_id}", dependencies=[Depends(admin)])
+    async def config_test(test_id: uuid.UUID, pool=Depends(db)):
+        view = await model_config.test_view(pool, s, load_profiles(s.schemas_dir), test_id)
+        if view is None:
+            raise HTTPException(404, "uji tidak ditemukan")
+        return view
 
     @app.get("/v1/admin/stream")
     async def stream(request: Request, user=Depends(current_user), pool=Depends(db)):

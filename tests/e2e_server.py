@@ -3,15 +3,19 @@
     uv run python -m tests.e2e_server 18200
 
 Uses its own PostgreSQL schema, queue and upload folder, and removes them at the end. Photo brightness
-decides the gate: dark -> yellow, light -> green.
+decides the gate: dark -> yellow, light -> green. The configured model server does not answer; a second one on
+the list (port + 1) offers two models, and `model-baru` reads one field differently.
 """
 
 import asyncio
 import dataclasses
+import json
 import sys
 import tempfile
+import threading
 import time
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import aio_pika
@@ -41,10 +45,25 @@ def read(path, profile, s, note):
         dark = img.convert("L").getpixel((0, 0)) < 100
     envelope = fake_envelope("yellow", reasons=["extracted_records[1].jam: OCR ragu membaca '9'"]) if dark else fake_envelope()
     envelope["document_metadata"] |= {"document_type": "logbook_harian_teknisi", "page_number_detected": 7}
-    return envelope | {"model": "model-tiruan", "pipeline": "pola1", "header_context": HEADER, "extracted_records": ROWS}
+    rows = [dict(r) for r in ROWS]
+    if s.vlm_model == "model-baru":
+        rows[1]["aktivitas_atau_temuan"] = "Cek olie"
+    return envelope | {"model": "model-tiruan", "pipeline": "pola1", "header_context": HEADER, "extracted_records": rows}
+
+
+class ModelServer(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({"data": [{"id": "model-baru"}, {"id": "model-ocr"}]}).encode())
+
+    def log_message(self, *a):
+        pass
 
 
 async def main(port: int) -> None:
+    models = ThreadingHTTPServer(("127.0.0.1", port + 1), ModelServer)
+    threading.Thread(target=models.serve_forever, daemon=True).start()
     tag = uuid.uuid4().hex[:8]
     schema, queue = f"e2e_{tag}", f"e2e.{tag}"
     admin = await asyncpg.connect(DB_URL)
@@ -54,7 +73,9 @@ async def main(port: int) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             s = dataclasses.replace(get_settings(), database_url=DB_URL, amqp_url=AMQP_URL, queue_name=queue,
                                     retry_steps_s=(1, 2), upload_dir=Path(tmp), schedule_window="", api_token="",
-                                    worker_max_jobs=2, review_sample_pct=0, vlm_base_url="http://127.0.0.1:9/v1")
+                                    worker_max_jobs=2, review_sample_pct=0, vlm_base_url="http://127.0.0.1:9/v1",
+                                    ocr_base_url="http://127.0.0.1:9/v1",
+                                    model_servers=(f"http://127.0.0.1:{port + 1}/v1",))
             pool = await connect(DB_URL, schema=schema, max_size=15)
             channel = await conn.channel(publisher_confirms=True)
             await users.add_user(pool, "kepala", PASSWORD, "admin", [])

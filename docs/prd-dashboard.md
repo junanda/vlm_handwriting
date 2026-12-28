@@ -4,7 +4,7 @@
 | :-- | :-- |
 | Status | Disetujui pemilik proyek, 28 Desember 2026 |
 | Tanggal | 28 Desember 2026 |
-| Kemajuan | Fase 1 selesai. Notifikasi (N1 sampai N5) selesai. Kotak pada foto menunggu hasil Fase 0 |
+| Kemajuan | Fase 1 selesai. Notifikasi (N1 sampai N5) dan Fase 3 selesai. Kotak pada foto menunggu hasil Fase 0 |
 | Dokumen terkait | [Panduan dashboard](dashboard.md), [Skema database](database.md) |
 | Teknologi | Svelte 5 dengan SvelteKit, di atas API FastAPI yang sudah ada |
 

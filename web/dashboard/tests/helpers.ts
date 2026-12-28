@@ -39,13 +39,13 @@ export async function readPage(page: Page, name: string, shade: number): Promise
 }
 
 /** Fails a test on any error in the page; a resource blocked by the CSP is one too. */
-export function failOnPageErrors() {
+export function failOnPageErrors(except?: RegExp) {
 	let errors: string[];
 	test.beforeEach(({ page }) => {
 		errors = [];
 		page.on('pageerror', (e) => errors.push(String(e)));
 		page.on('console', (m) => {
-			if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text());
+			if (m.type() === 'error' && !m.text().startsWith('Failed to load resource') && !except?.test(m.text())) errors.push(m.text());
 		});
 	});
 	test.afterEach(() => expect(errors).toEqual([]));

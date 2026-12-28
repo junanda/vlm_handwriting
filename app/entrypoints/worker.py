@@ -33,11 +33,13 @@ from aio_pika.abc import AbstractIncomingMessage
 
 from ..adapters import broker, clock
 from ..adapters.db import audit, events, pages
+from ..adapters.db import model_config as config_store
 from ..adapters.db.connection import connect
 from ..adapters.vlm import VLMClient
 from ..config import Settings, get_settings, model_settings
-from ..domain.events import ERROR, INFO, WARNING
+from ..domain.events import ERROR, INFO, WARNING, no_note
 from ..domain.jobs import in_window, parse_window, retry_delay_s
+from ..services import model_config
 from ..services.pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
@@ -54,7 +56,9 @@ class Outcome:
 
 
 async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool = False) -> Outcome:
-    rec = await pages.claim(pool, page_id, redelivered)
+    config = await model_config.effective(pool, s)
+    s = config.settings
+    rec = await pages.claim(pool, page_id, redelivered, config.version)
     if rec is None:
         return Outcome("skipped")  # finished already, or another delivery is processing it
     prio, loop, reading = rec["priority"], asyncio.get_running_loop(), True
@@ -121,6 +125,35 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     return Outcome(meta["review_gate"], prio)
 
 
+async def run_config_test(s: Settings, pool, process, test) -> None:
+    """Read one stored page with settings that are not in use yet. Only the trial's own row is written."""
+    async def failed(why: str) -> None:
+        await config_store.finish_test(pool, test["test_id"], error=why)
+
+    try:
+        page = await pages.get_page(pool, str(test["page_id"]))
+        if page is None or page["photo_deleted_at"]:
+            return await failed("foto halaman ini sudah dihapus")
+        envelope = await asyncio.wait_for(
+            asyncio.to_thread(process, page["path"], page["profile"], model_config.apply(s, test["settings"]), no_note),
+            s.page_timeout_s)
+    except TimeoutError:
+        await failed(f"melebihi batas waktu {s.page_timeout_s:.0f} detik per halaman")
+    except asyncio.CancelledError:
+        await failed("worker berhenti sebelum uji selesai")
+        raise
+    except model_config.ConfigError as e:
+        await failed(str(e))
+    except Exception as e:
+        log.exception("trial %s failed", test["test_id"])
+        await failed(f"halaman tidak bisa dibaca ({type(e).__name__})")
+    else:
+        if envelope["quality"].get("retryable"):
+            await failed("server model tidak bisa dihubungi atau menolak permintaan")
+        else:
+            await config_store.finish_test(pool, test["test_id"], result=envelope)
+
+
 class Worker:
     def __init__(self, s: Settings, pool, process=read_page, *, tick_s: float = 5,
                  sweep_every_s: float = 60, grace_s: float = 25):
@@ -135,7 +168,9 @@ class Worker:
         self.connection = self.channel = self.queue = None
         self.worker_id = f"{socket.gethostname()}:{os.getpid()}"
         self.current: set[str] = set()
-        self.config = {k: v["value"] for k, v in model_settings(s).items()}
+        # Pages and trials share the model server, so together they stay within WORKER_MAX_JOBS.
+        self.slots = asyncio.Semaphore(s.worker_max_jobs)
+        self.trial: asyncio.Task | None = None
 
     def stop(self) -> None:
         self.stopping.set()
@@ -144,7 +179,8 @@ class Worker:
         task = asyncio.current_task()
         self.inflight.add(task)
         try:
-            await self.handle(message)
+            async with self.slots:
+                await self.handle(message)
         finally:
             self.inflight.discard(task)
 
@@ -191,10 +227,25 @@ class Worker:
                                 message="diantrekan ulang oleh worker")
             log.warning("published orphan page %s", row["page_id"])
 
+    async def start_trial(self) -> None:
+        """Trials run outside SCHEDULE_WINDOW too: an admin is waiting for the answer."""
+        if (self.trial is None or self.trial.done()) and await config_store.test_waiting(self.pool):
+            self.trial = asyncio.create_task(self.run_trial())
+            self.inflight.add(self.trial)
+            self.trial.add_done_callback(self.inflight.discard)
+
+    async def run_trial(self) -> None:
+        async with self.slots:
+            test = await config_store.claim_test(self.pool)
+            if test is not None:
+                await run_config_test(self.s, self.pool, self.process, test)
+
     async def heartbeat(self) -> None:
         """For the dashboard only: failing to write it must not stop the worker from taking pages."""
         try:
-            await events.heartbeat(self.pool, self.worker_id, sorted(self.current), self.config)
+            now = await model_config.effective(self.pool, self.s)
+            config = {k: v["value"] for k, v in model_settings(now.settings).items()} | {"config_version": now.version}
+            await events.heartbeat(self.pool, self.worker_id, sorted(self.current), config)
         except Exception:
             log.exception("heartbeat not recorded")
 
@@ -227,6 +278,7 @@ class Worker:
                 try:
                     await self.heartbeat()
                     await self.apply_window()
+                    await self.start_trial()
                     if loop.time() - last_sweep >= self.sweep_every_s:
                         await self.sweep()
                         last_sweep = loop.time()
