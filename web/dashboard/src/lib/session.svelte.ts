@@ -1,5 +1,7 @@
 import { api, ApiError, setOnExpired } from './api';
 import { live } from './live.svelte';
+import { notify } from './notify.svelte';
+import { system } from './system.svelte';
 import type { Me } from './types';
 import { uploads } from './uploads.svelte';
 
@@ -11,9 +13,15 @@ class Session {
 
 	constructor() {
 		setOnExpired(() => {
-			live.stop();
+			this.#stop();
 			this.state = 'login';
 		});
+	}
+
+	#stop() {
+		live.stop();
+		system.stop();
+		notify.reset();
 	}
 
 	async load() {
@@ -23,7 +31,9 @@ class Session {
 			this.#last = me.username;
 			this.me = me;
 			this.state = 'ready';
+			notify.start(me);
 			live.start();
+			if (me.role === 'admin') system.start();
 		} catch (e) {
 			if ((e as ApiError).status === 401) return;
 			this.error = (e as Error).message;
@@ -38,7 +48,7 @@ class Session {
 
 	async logout() {
 		await api('/v1/review/logout', undefined, 'POST');
-		live.stop();
+		this.#stop();
 		uploads.reset();
 		this.#last = '';
 		this.me = undefined;

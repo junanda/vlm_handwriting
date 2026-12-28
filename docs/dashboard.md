@@ -38,8 +38,18 @@ Admin juga melihat kesehatan sistem, dengan masalah di urutan teratas:
 | :-- | :-- | :-- |
 | Server model: Tidak menjawab | Halaman menunggu dan dicoba lagi otomatis, paling lama `RUNTIME_WAIT_H` jam | Jalankan ulang server model |
 | Worker: Tidak ada yang berjalan | Foto tetap diterima, tetapi tidak dibaca | `sudo systemctl restart ocr-worker` |
+| Pembacaan: Tidak bergerak | Ada halaman menunggu, tetapi tidak ada yang dibaca | Lihat menu Proses, lalu `journalctl -u ocr-worker` |
 | Penyimpanan foto: Hampir penuh | Ruang kosong di bawah 10% | Periksa retensi: `sudo ocr-admin retention --dry-run` |
 | Jam server: Belum tersinkron | Waktu di log bisa keliru | Periksa `chronyc tracking` |
+
+### Pemberitahuan
+
+- **Angka di menu Tinjau dan judul tab** selalu menunjukkan jumlah halaman yang perlu dicek.
+- **Pesan di pojok kanan bawah** muncul saat ada halaman baru yang perlu dicek. Halaman yang berdekatan digabung menjadi satu pesan, dan halaman yang masuk saat sambungan putus ikut dihitung. Validator hanya diberi tahu tentang jenis bukunya.
+- **Notifikasi browser** muncul saat Anda sedang membuka tab atau aplikasi lain. Tekan **Nyalakan notifikasi** di Ringkasan; pengaturan ini berlaku per browser. Isinya hanya jumlah dan jenis buku, paling sering sekali per menit. Tab dashboard harus tetap terbuka, dan alamatnya harus HTTPS atau `127.0.0.1`. Chrome di Android tidak mendukungnya.
+- **Peringatan admin** muncul di semua menu bila server model atau RabbitMQ tidak menjawab, tidak ada worker, antrean tidak bergerak, atau penyimpanan hampir penuh. Pemeriksaannya setiap 30 detik, dan masalah harus terlihat dua kali berturut-turut. "Tidak bergerak" berarti ada halaman menunggu tetapi tidak ada yang dibaca selama 15 menit di dalam jadwal proses.
+
+UI review (`/review/`) hanya memperbarui daftar antrean dan angka di judul tab. Pesan dan notifikasi browser muncul dari dashboard, jadi biarkan dashboard terbuka di tab lain saat mengecek.
 
 ### Data
 
@@ -95,6 +105,8 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `lib/api.ts` | Panggilan API; sesi yang berakhir memunculkan form masuk |
 | `lib/session.svelte.ts` | Pengguna yang sedang masuk |
 | `lib/live.svelte.ts` | Pembaruan langsung dan angka ringkasan |
+| `lib/notify.svelte.ts` | Pesan halaman baru dan notifikasi browser |
+| `lib/system.svelte.ts` | Kesehatan sistem dan peringatan admin |
 | `lib/uploads.svelte.ts` | Antrean unggah; tetap berjalan saat pindah menu |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |
 | `lib/types.ts` | Bentuk jawaban API. Ditulis tangan: ubah bersama endpoint-nya |

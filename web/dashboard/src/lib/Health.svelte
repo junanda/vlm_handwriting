@@ -1,33 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api } from './api';
 	import { live } from './live.svelte';
+	import { system } from './system.svelte';
 	import { count, duration, fileSize } from './text';
-	import type { Health } from './types';
 
-	const EVERY_MS = 30_000;
-	let health = $state.raw<Health>();
-	let error = $state('');
-
-	async function load() {
-		if (document.hidden) return;
-		try {
-			health = await api<Health>('/v1/admin/health');
-			error = '';
-		} catch (e) {
-			error = (e as Error).message;
-		}
-	}
-
-	onMount(() => {
-		load();
-		const timer = setInterval(load, EVERY_MS);
-		document.addEventListener('visibilitychange', load);
-		return () => {
-			clearInterval(timer);
-			document.removeEventListener('visibilitychange', load);
-		};
-	});
+	const health = $derived(system.health);
+	const error = $derived(system.error);
 
 	type Row = { name: string; state: 'ok' | 'bad' | 'unknown'; label: string; detail: string };
 	const up = (ok: boolean) => ({ state: ok ? 'ok' : 'bad', label: ok ? 'Berjalan' : 'Tidak menjawab' }) as const;
@@ -60,6 +37,12 @@
 				name: 'Antrean (RabbitMQ)',
 				...up(h.rabbitmq.ok),
 				detail: h.rabbitmq.ok && waiting != null ? `${count(waiting)} pesan menunggu` : ''
+			},
+			{
+				name: 'Pembacaan',
+				state: h.queue.ok ? 'ok' : 'bad',
+				label: h.queue.ok ? 'Lancar' : 'Tidak bergerak',
+				detail: h.queue.ok ? '' : `${count(h.queue.queued)} halaman menunggu, tidak ada yang dibaca selama ${duration(h.queue.idle_s ?? 0)}`
 			},
 			{ name: 'Database (PostgreSQL)', ...up(h.postgres.ok), detail: '' },
 			{

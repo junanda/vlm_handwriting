@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import BrowserNotice from '#lib/BrowserNotice.svelte';
 	import Health from '#lib/Health.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -45,6 +46,7 @@
 			<p>Tidak ada halaman yang menunggu dicek.</p>
 		{/if}
 	</section>
+	<BrowserNotice />
 
 	<section aria-labelledby="now-title">
 		<h2 id="now-title">Sedang dibaca</h2>

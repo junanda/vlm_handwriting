@@ -108,6 +108,18 @@ async def count_by_gate(pool, profiles: list[str] | None = None) -> dict:
     return {"green": 0, "yellow": 0, "red": 0} | {r["gate"]: r["n"] for r in rows}
 
 
+async def reading_activity(pool) -> tuple[int, int, float | None]:
+    """Pages waiting, pages being read, and seconds since a page was last started or finished (or, when
+    none ever was, since the oldest waiting page arrived)."""
+    r = await pool.fetchrow(
+        """SELECT count(*) FILTER (WHERE status = 'queued') AS queued,
+                  count(*) FILTER (WHERE status = 'processing') AS processing,
+                  extract(epoch FROM now() - GREATEST(max(started_at), max(finished_at),
+                          min(created_at) FILTER (WHERE status = 'queued')))::float8 AS idle_s
+           FROM pages""")
+    return r["queued"], r["processing"], r["idle_s"]
+
+
 async def in_progress(pool, profiles: list[str] | None = None) -> list[dict]:
     rows = await pool.fetch(
         """SELECT page_id, profile, attempts, started_at,

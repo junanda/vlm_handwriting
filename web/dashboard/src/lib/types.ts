@@ -35,6 +35,8 @@ export interface Overview {
 export interface Health {
 	postgres: { ok: boolean };
 	rabbitmq: { ok: boolean };
+	/** ok is false when pages wait and nothing has been read for a while. */
+	queue: { ok: boolean; queued: number; idle_s: number | null };
 	model_servers: { name: 'vlm' | 'ocr'; url: string; ok: boolean }[];
 	workers: { ok: boolean; items: { worker_id: string; online: boolean; seen_s_ago: number; pages: string[] }[] };
 	disk: { ok: boolean; free_bytes: number; free_pct: number };
