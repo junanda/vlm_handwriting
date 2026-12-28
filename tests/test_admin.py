@@ -107,6 +107,11 @@ async def test_upload_refusals(reviewer, settings):
 
 # list
 
+async def test_asking_for_a_page_of_another_project_finds_nothing(reviewer, pool, settings):
+    other = await done_page(pool, settings, "red", profile="catatan_kesehatan")
+    assert (await reviewer.get(f"/v1/admin/pages?page_id={other}")).json()["total"] == 0
+
+
 async def test_filters_and_paging(admin, pool, settings):
     ids = {g: await done_page(pool, settings, g) for g in ("green", "yellow", "red")}
     failed = await done_page(pool, settings, "red", status="failed")
@@ -125,6 +130,7 @@ async def test_filters_and_paging(admin, pool, settings):
     assert await found(review="approved") == {ids["yellow"]}
     assert ids["yellow"] not in await found(review="none")
     week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    assert await found(page_id=[ids["red"], queued]) == {ids["red"], queued}
     assert await found(until=week_ago) == {ids["green"]}
     assert ids["green"] not in await found(since=week_ago)
 
