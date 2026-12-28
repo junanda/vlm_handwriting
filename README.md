@@ -315,7 +315,9 @@ app/
   api.py              API upload dan status
   tus.py              upload resumable (protokol tus 1.0.0)
   intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
-  review.py           API review: antrean, detail halaman, keputusan
+  review_routes.py    API review (HTTP): login, antrean, detail halaman, keputusan
+  review.py           aturan review: hak akses, cek koreksi, syarat keputusan; tanpa HTTP
+  review_store.py     query review: antrean, sampel hijau, simpan keputusan
   auth.py             akun validator, scrypt, sesi
   audit.py            audit log berantai hash
   users.py            CLI akun dan cek audit log
