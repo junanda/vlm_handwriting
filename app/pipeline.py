@@ -3,16 +3,18 @@
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, timezone
 
 from .confidence import word_confidences
 from .config import Settings, get_settings
-from .extractor import CallResult, VLMClient
+from .reading import CallResult, PageReader
 from .schema_registry import get_profile
 from .validator import Issue, diff_leaves, review_gate, validate
 
 ENVELOPE_VERSION = "2.0"
+MakeReader = Callable[[Settings], PageReader]  # called once per model server
 
 
 _DMY = re.compile(r"^\s*(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{2}|\d{4})\s*$")
@@ -118,21 +120,23 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
     }
 
 
-def process_page(image_path: str, profile_name: str, settings: Settings | None = None) -> dict:
+def process_page(image_path: str, profile_name: str, settings: Settings | None = None, *,
+                 make_reader: MakeReader) -> dict:
     s = settings or get_settings()
     profile = get_profile(profile_name)
     mode = profile.get("pipeline") or s.pipeline_mode
     if mode == "pola2":
-        return pola2(image_path, profile, s)
+        return pola2(image_path, profile, s, make_reader)
     if mode != "pola1":
         raise ValueError(f"PIPELINE_MODE harus pola1 atau pola2, bukan {mode!r}")
-    return pola1(image_path, profile, s)
+    return pola1(image_path, profile, s, make_reader)
 
 
-def pola1(image_path: str, profile: dict, s: Settings, extra: list[Issue] | None = None) -> dict:
+def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
+          extra: list[Issue] | None = None) -> dict:
     """End-to-end VLM. Runs a second pass at a lower resolution when the profile asks for
     self-consistency (e.g. health records) and flags fields that disagree."""
-    client = VLMClient(s)
+    client = make_reader(s)
     first = client.extract_vlm(image_path, profile)
     data = normalize(first.data, profile)
     calls, extra = [first], list(extra or [])
@@ -176,11 +180,11 @@ def _string_leaves(node, prefix=""):
         yield prefix, str(node)
 
 
-def pola2(image_path: str, profile: dict, s: Settings) -> dict:
+def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader) -> dict:
     """Two stages: OCR_MODEL transcribes the page, VLM_MODEL maps the text to the schema (text only, as
     measured in Fase 0). Review signals: OCR words under OCR_WORD_CONF, and for self-consistency
     profiles a direct VLM reading of the image compared field by field (a second model, not a rerun)."""
-    ocr = VLMClient(replace(s, vlm_base_url=s.ocr_base_url)).ocr_text(
+    ocr = make_reader(replace(s, vlm_base_url=s.ocr_base_url)).ocr_text(
         image_path, s.ocr_model, max_side=s.ocr_max_side, prompt=s.ocr_prompt)
     if ocr.error or not ocr.content.strip():
         if ocr.transient:
@@ -188,9 +192,9 @@ def pola2(image_path: str, profile: dict, s: Settings) -> dict:
             return build_envelope(image_path, profile, {}, [ocr], s.ocr_model, pipeline="pola2")
         why = ocr.error or "OCR tidak menghasilkan teks"
         note = Issue("(proses)", f"tahap OCR gagal ({why}); halaman dibaca dengan Pola 1", severity="warning")
-        return pola1(image_path, profile, s, extra=[note])
+        return pola1(image_path, profile, s, make_reader, extra=[note])
 
-    client = VLMClient(s)
+    client = make_reader(s)
     mapped = client.map_text(ocr.content, profile, s.vlm_model)
     data = normalize(mapped.data, profile)
     calls = [ocr, mapped]

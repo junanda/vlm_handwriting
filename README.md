@@ -237,8 +237,8 @@ Uji cepat tiga halaman smoke di Mac (bukan ukuran akurasi, hanya memastikan jalu
 Satu halaman tanpa antrean:
 
 ```python
-from app.pipeline import process_page
-envelope = process_page("dataset/smoke/smoke_logbook_01.jpg", "logbook_operasional")
+from app.worker import read_page
+envelope = read_page("dataset/smoke/smoke_logbook_01.jpg", "logbook_operasional")
 ```
 
 ### Tes
@@ -305,6 +305,7 @@ app/
   config.py           pengaturan dari environment
   schema_registry.py  memuat schemas/*.json
   extractor.py        klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
+  reading.py          hasil satu panggilan model dan antarmuka PageReader
   validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
   pipeline.py         satu halaman: Pola 1 atau Pola 2, normalisasi, validasi, envelope v2
   confidence.py       confidence per kata dari logprob token

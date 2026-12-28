@@ -25,17 +25,20 @@ import signal
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
 
 from . import audit, broker, clock, store
 from .config import Settings, get_settings
+from .extractor import VLMClient
 from .jobs import in_window, parse_window, retry_delay_s
 from .pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
 _UNSET = object()
+read_page = partial(process_page, make_reader=VLMClient)
 
 
 @dataclass
@@ -90,7 +93,7 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
 
 
 class Worker:
-    def __init__(self, s: Settings, pool, process=process_page, *, tick_s: float = 5,
+    def __init__(self, s: Settings, pool, process=read_page, *, tick_s: float = 5,
                  sweep_every_s: float = 60, grace_s: float = 25):
         self.s, self.pool, self.process = s, pool, process
         self.window = parse_window(s.schedule_window)

@@ -10,46 +10,20 @@ Three extraction modes:
 import base64
 import io
 import json
-import math
 import time
-from dataclasses import dataclass, field
 
 from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
 from .config import Settings, get_settings
+from .reading import CallResult
 
 register_heif_opener()  # iPad/iPhone cameras save HEIC by default
 
 
 class ExtractionError(Exception):
     pass
-
-
-@dataclass
-class CallResult:
-    content: str
-    data: dict | None
-    finish_reason: str | None
-    latency_s: float
-    prompt_tokens: int | None
-    completion_tokens: int | None
-    token_logprobs: list[tuple[str, float]] = field(default_factory=list)
-    error: str | None = None
-    transient: bool = False  # runtime down/overloaded: worth retrying later, not a property of the page
-
-    @property
-    def mean_token_prob(self) -> float | None:
-        if not self.token_logprobs:
-            return None
-        return math.exp(sum(lp for _, lp in self.token_logprobs) / len(self.token_logprobs))
-
-    @property
-    def min_token_prob(self) -> float | None:
-        if not self.token_logprobs:
-            return None
-        return math.exp(min(lp for _, lp in self.token_logprobs))
 
 
 def prepare_image(image_path: str, max_side: int) -> tuple[str, tuple[int, int]]:
