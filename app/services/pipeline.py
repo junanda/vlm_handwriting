@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -71,6 +72,14 @@ def _noted(note: Note, stage: str, call: CallResult) -> CallResult:
     return call
 
 
+def _checked(note: Note, *args, **kwargs) -> dict:
+    """build_envelope runs the project's rules; noted as its own step."""
+    start = time.monotonic()
+    envelope = build_envelope(*args, **kwargs)
+    note("validate", round(time.monotonic() - start, 3))
+    return envelope
+
+
 def process_page(image_path: str, profile_name: str, settings: Settings | None = None, note: Note = no_note, *,
                  make_reader: MakeReader) -> dict:
     """note(stage, duration_s, level, message) is called after each step, from the calling thread."""
@@ -98,7 +107,7 @@ def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
         if second.data is not None:
             for path in diff_leaves(data, normalize(second.data, profile)):
                 extra.append(Issue(path, "hasil dua kali pembacaan berbeda", kind="doubt"))
-    return build_envelope(image_path, profile, data, calls, s.vlm_model, extra)
+    return _checked(note, image_path, profile, data, calls, s.vlm_model, extra)
 
 
 def doubtful_words(data: dict, words: list[tuple[str, float]], threshold: float) -> list[Issue]:
@@ -157,5 +166,5 @@ def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, 
         if direct.data is not None:
             for path in diff_leaves(data, normalize(direct.data, profile)):
                 extra.append(Issue(path, "OCR dan pembacaan langsung berbeda", kind="doubt"))
-    return build_envelope(image_path, profile, data, calls, f"{s.ocr_model} + {s.vlm_model}", extra,
-                          pipeline="pola2", ocr_text=ocr.content)
+    return _checked(note, image_path, profile, data, calls, f"{s.ocr_model} + {s.vlm_model}", extra,
+                    pipeline="pola2", ocr_text=ocr.content)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { live } from '#lib/live.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import Tag from '#lib/Tag.svelte';
@@ -136,8 +137,8 @@
 							{#if u.duplicate}<span>Sudah pernah dikirim.</span>{/if}
 							<Tag {...pageLabel(u.page)} />
 							{#if u.page.status === 'done' || u.page.status === 'failed'}
-								<a href="/review/#{u.page.page_id}" target="_blank" rel="noopener">
-									{u.duplicate ? 'Buka halaman lama' : 'Buka hasil'}<span class="visually-hidden"> {u.file.name} di tab baru</span>
+								<a href={resolve('/data/[id]', { id: u.page.page_id })}>
+									{u.duplicate ? 'Buka halaman lama' : 'Buka hasil'}<span class="visually-hidden"> {u.file.name}</span>
 								</a>
 							{/if}
 						{/if}
