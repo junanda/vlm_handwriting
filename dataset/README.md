@@ -33,6 +33,24 @@ Contoh lengkap untuk ketiga profil ada di `smoke/*.json`.
 
 > **Tips:** Lebih cepat bila Anda **menulis ground truth dulu** (ketik JSON-nya), lalu menyalinnya dengan tangan ke kertas. Halaman `lainnya` cukup diberi `"document_type": "lainnya"` dengan `header_context` berisi `null` dan `extracted_records: []`.
 
+## Draf label dari model
+
+Untuk foto yang sudah ada, model bisa mengisi draf supaya Anda tinggal mengoreksi:
+
+```bash
+./scripts/run_mac_server.sh                                  # terminal 1
+uv run python scripts/draft_labels.py                        # terminal 2: semua foto tanpa label
+uv run python scripts/draft_labels.py --accept logbook_01    # setelah dicek: draf menjadi label
+```
+
+1. Beri nama foto sesuai jenis bukunya (`logbook_01`, `kesehatan_01`, `notulensi_01`). Untuk nama lain, pakai `--profile`.
+2. Buka `<id>.draft.json` di samping fotonya dan betulkan `expected`. Daftar `check` menunjukkan bagian yang dibaca berbeda oleh Pola 1 dan Pola 2 atau diragukan model. `ocr_text` berisi salinan teks dari GLM-OCR (Pola 2) sebagai pembanding.
+3. Hapus tiap baris `check` yang sudah dicek sampai menjadi `[]`, lalu jalankan `--accept`.
+
+`--accept` menolak draf yang belum selesai dicek, tidak sesuai skema, atau melanggar aturan proyek. Kalau isian yang melanggar aturan memang begitu tertulis di kertas, tambahkan `--force`. `bench.py` tidak membaca draf, dan label atau draf yang sudah ada tidak pernah ditimpa.
+
+> **Penting:** kedua pembacaan bisa salah dengan cara yang sama, jadi cocokkan **semua** isian dengan foto, bukan hanya yang ada di `check`. Label yang mengikuti kesalahan model membuat model itu terlihat lebih akurat dari sebenarnya. Kalau bisa, ketik label untuk sebagian halaman tanpa melihat draf sebagai pembanding.
+
 ## Menjalankan benchmark
 
 ```bash

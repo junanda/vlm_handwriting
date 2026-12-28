@@ -250,6 +250,10 @@ uv run pytest
 
 Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai PostgreSQL dan RabbitMQ dari compose (tiap tes memakai schema dan queue sendiri) dan dilewati kalau layanan belum jalan. Tes tidak memanggil model.
 
+### Dataset uji dan draf label
+
+`scripts/draft_labels.py` mengisi draf label untuk foto di `dataset/fase0/` supaya Anda tinggal mengoreksi, lalu `scripts/bench.py` mengukur akurasi model terhadap label itu. Langkah lengkapnya ada di [dataset/README.md](dataset/README.md).
+
 ### Server Ubuntu
 
 1. Pasang PostgreSQL dan RabbitMQ dari apt, buat user dan database `ocr`, dan biarkan keduanya hanya mendengar di 127.0.0.1.
@@ -333,7 +337,7 @@ app/
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
-scripts/              server model, benchmark, evaluasi Kaggle, laporan
+scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
 deploy/               unit systemd (API, worker, timer retensi), konfigurasi chrony, contoh env
 tests/                pytest

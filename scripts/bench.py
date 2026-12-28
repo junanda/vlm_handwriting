@@ -36,6 +36,9 @@ IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".HEIC", ".JPG", ".JPEG", ".PNG")
 def load_dataset(d: Path, limit: int | None):
     items = []
     for gt in sorted(d.glob("*.json")):
+        if gt.name.endswith(".draft.json"):  # model output nobody has checked yet (scripts/draft_labels.py)
+            print(f"  ! skip {gt.name}: draft, not checked")
+            continue
         img = next((gt.with_suffix(e) for e in IMG_EXT if gt.with_suffix(e).exists()), None)
         if img is None:
             print(f"  ! skip {gt.name}: no image")
