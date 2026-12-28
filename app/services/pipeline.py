@@ -6,12 +6,12 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from .confidence import word_confidences
-from .config import Settings, get_settings
-from .normalize import normalize
-from .reading import CallResult, PageReader
-from .schema_registry import get_profile
-from .validator import Issue, diff_leaves, review_gate, validate
+from ..adapters.schema_registry import get_profile
+from ..config import Settings, get_settings
+from ..domain.confidence import word_confidences
+from ..domain.normalize import normalize
+from ..domain.reading import CallResult, PageReader
+from ..domain.validator import Issue, diff_leaves, review_gate, validate
 
 ENVELOPE_VERSION = "2.0"
 MakeReader = Callable[[Settings], PageReader]  # called once per model server

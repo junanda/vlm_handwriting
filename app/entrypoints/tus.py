@@ -28,10 +28,11 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
 
-from . import intake, store
-from .config import Settings
-from .schema_registry import load_profiles
-from .uploads import Uploads
+from ..adapters.db import pages
+from ..adapters.schema_registry import load_profiles
+from ..adapters.uploads import Uploads
+from ..config import Settings
+from ..services import intake
 
 VERSION = "1.0.0"
 BASE = {"Tus-Resumable": VERSION, "Cache-Control": "no-store"}
@@ -114,7 +115,7 @@ def add_routes(app: FastAPI, s: Settings, auth, db, mq) -> None:
                 raise HTTPException(409, "page_id ini sudah dipakai untuk file lain", headers=BASE)
             return Response(status_code=201, headers=_headers(info, up.offset(pid, info)) | location)
         info = {"length": length, "profile": meta["profile"], "created": time.time()}
-        if (rec := await store.get_page(pool, pid)) is not None:
+        if (rec := await pages.get_page(pool, pid)) is not None:
             # Sent earlier as a plain multipart upload.
             info |= {"page_id": str(rec["page_id"]), "duplicate": True}
         up.save(pid, info)

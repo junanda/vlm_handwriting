@@ -4,7 +4,7 @@ import sys
 import pytest
 from PIL import Image
 
-from app import intake
+from app.services import intake
 
 from .conftest import jpeg_bytes
 
@@ -43,7 +43,7 @@ async def test_refusal_reaches_the_phone_as_415(client, path):
     assert r.status_code == 415 and r.json() == {"detail": "file bukan gambar yang bisa dibaca"}
 
 
-@pytest.mark.parametrize("module", ["app.intake", "app.review", "app.retention"])
+@pytest.mark.parametrize("module", ["intake", "review", "retention", "pipeline"])
 def test_logic_does_not_load_the_web_framework(module):
-    code = f"import sys, {module}; sys.exit('fastapi' in sys.modules)"
+    code = f"import sys, app.services.{module}; sys.exit('fastapi' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0

@@ -36,7 +36,7 @@ ALTER TABLE pages ADD COLUMN IF NOT EXISTS reviewed_by text;
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS review_note text;
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS review_version integer NOT NULL DEFAULT 0;  -- optimistic lock
--- Set by the retention job (app/retention.py) when the photo file is removed; the row stays.
+-- Set by the retention job (app/services/retention.py) when the photo file is removed; the row stays.
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS photo_deleted_at timestamptz;
 CREATE INDEX IF NOT EXISTS pages_review_todo ON pages (created_at) WHERE review_status IS NULL AND status IN ('done', 'failed');
 

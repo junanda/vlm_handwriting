@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from .config import get_settings
+from ..config import get_settings
 
 PIPELINES = ("pola1", "pola2")
 REQUIRED_KEYS = {"project_id", "project_name", "schema_version", "allowed_document_types", "output_schema"}

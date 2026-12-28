@@ -1,19 +1,19 @@
-"""Command for the photo retention job; the rules are in retention.py."""
+"""Command for the photo retention job; the rules are in services/retention.py."""
 
 import argparse
 import asyncio
 import logging
 import sys
 
-from . import retention
-from .config import get_settings
-from .connection import connect
+from ..adapters.db.connection import connect
+from ..config import get_settings
+from ..services import retention
 
 log = logging.getLogger("ocr.retention")
 
 
 async def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m app.retention_cli")
+    ap = argparse.ArgumentParser(prog="python -m app.entrypoints.retention_cli")
     ap.add_argument("--dry-run", action="store_true", help="tampilkan saja, jangan hapus")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

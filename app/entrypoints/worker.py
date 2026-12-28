@@ -1,6 +1,6 @@
 """Queue worker: consumes page IDs from RabbitMQ and runs the per-page pipeline.
 
-    uv run python -m app.worker
+    uv run python -m app.entrypoints.worker
 
 Concurrency is the channel prefetch (WORKER_MAX_JOBS): RabbitMQ hands this worker no more unacked
 pages than that. A message is acked only after the page's outcome is stored, so if the worker dies
@@ -30,12 +30,13 @@ from functools import partial
 import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
 
-from . import audit, broker, clock, store
-from .config import Settings, get_settings
-from .connection import connect
-from .extractor import VLMClient
-from .jobs import in_window, parse_window, retry_delay_s
-from .pipeline import process_page
+from ..adapters import broker, clock
+from ..adapters.db import audit, pages
+from ..adapters.db.connection import connect
+from ..adapters.vlm import VLMClient
+from ..config import Settings, get_settings
+from ..domain.jobs import in_window, parse_window, retry_delay_s
+from ..services.pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
 _UNSET = object()
@@ -50,7 +51,7 @@ class Outcome:
 
 
 async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool = False) -> Outcome:
-    rec = await store.claim(pool, page_id, redelivered)
+    rec = await pages.claim(pool, page_id, redelivered)
     if rec is None:
         return Outcome("skipped")  # finished already, or another delivery is processing it
     prio = rec["priority"]
@@ -59,25 +60,25 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
         if runtime_down:
             waited_h = (datetime.now(timezone.utc) - rec["created_at"]).total_seconds() / 3600
             if waited_h < s.runtime_wait_h:
-                await store.requeue(pool, page_id, f"{reason} (dicoba lagi)")
+                await pages.requeue(pool, page_id, f"{reason} (dicoba lagi)")
                 return Outcome("retry", prio, retry_delay_s(rec["attempts"]))
         else:
             errors = rec["error_count"] + 1
             if errors < s.max_tries:
-                await store.requeue(pool, page_id, f"{reason} (dicoba lagi)", error_count=errors)
+                await pages.requeue(pool, page_id, f"{reason} (dicoba lagi)", error_count=errors)
                 return Outcome("retry", prio, retry_delay_s(errors))
-        await store.finish(pool, page_id, status=store.FAILED, gate="red", error=reason)
-        return Outcome(store.FAILED, prio)
+        await pages.finish(pool, page_id, status=pages.FAILED, gate="red", error=reason)
+        return Outcome(pages.FAILED, prio)
 
     try:
         envelope = await asyncio.wait_for(asyncio.to_thread(process, rec["path"], rec["profile"], s), s.page_timeout_s)
     except TimeoutError:
         reason = f"melebihi batas waktu {s.page_timeout_s:.0f} s per halaman"
-        await store.finish(pool, page_id, status=store.DONE, gate="red", error=reason,
+        await pages.finish(pool, page_id, status=pages.DONE, gate="red", error=reason,
                            review_reasons=[f"(proses): {reason}"])
         return Outcome("red", prio)
     except asyncio.CancelledError:
-        await store.requeue(pool, page_id, None)  # shutting down: the unacked message is redelivered
+        await pages.requeue(pool, page_id, None)  # shutting down: the unacked message is redelivered
         raise
     except Exception as e:
         log.exception("page %s failed", page_id)
@@ -87,7 +88,7 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
         return await give_up_or_retry("server inferensi tidak bisa dihubungi", runtime_down=True)
 
     meta = envelope["document_metadata"]
-    await store.finish(pool, page_id, status=store.DONE, gate=meta["review_gate"],
+    await pages.finish(pool, page_id, status=pages.DONE, gate=meta["review_gate"],
                        review_reasons=meta["review_reasons"], latency_s=envelope["quality"]["latency_s"],
                        result=envelope)
     return Outcome(meta["review_gate"], prio)
@@ -150,9 +151,9 @@ class Worker:
 
     async def sweep(self) -> None:
         """Publish pages that were saved but never reached the queue."""
-        for row in await store.unpublished(self.pool, timedelta(seconds=self.sweep_every_s)):
+        for row in await pages.unpublished(self.pool, timedelta(seconds=self.sweep_every_s)):
             await broker.publish(self.channel, self.s.queue_name, str(row["page_id"]), row["priority"])
-            await store.mark_enqueued(self.pool, str(row["page_id"]))
+            await pages.mark_enqueued(self.pool, str(row["page_id"]))
             log.warning("published orphan page %s", row["page_id"])
 
     async def watch_clock(self) -> None:

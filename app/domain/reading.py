@@ -31,7 +31,7 @@ class CallResult:
 
 
 class PageReader(Protocol):
-    """Reads one page. extractor.VLMClient does it over an OpenAI-compatible API; tests use a fake."""
+    """Reads one page. adapters.vlm.VLMClient does it over an OpenAI-compatible API; tests use a fake."""
 
     def extract_vlm(self, image_path: str, profile: dict, model: str | None = None,
                     max_side: int | None = None) -> CallResult: ...

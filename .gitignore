@@ -7,7 +7,7 @@ dataset/fase0/*
 !dataset/fase0/.gitkeep
 uploads/
 models/
-adapters/
+/adapters/
 secrets/
 .env
 .DS_Store

@@ -7,7 +7,7 @@ import json
 import time
 from pathlib import Path
 
-from .config import Settings
+from ..config import Settings
 
 
 class Uploads:

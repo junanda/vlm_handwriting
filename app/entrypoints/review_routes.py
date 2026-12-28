@@ -25,10 +25,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import audit, auth, review, review_store, store
-from .config import Settings
-from .sampling import sample_below
-from .schema_registry import load_profiles
+from ..adapters.db import audit, pages, reviews, users
+from ..adapters.schema_registry import load_profiles
+from ..config import Settings
+from ..domain.sampling import sample_below
+from ..services import review
 
 COOKIE = "ocr_review"
 BROWSER_FORMATS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -69,7 +70,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         return JSONResponse({"detail": exc.detail}, status_code=STATUS_CODES[type(exc)])
 
     async def current_user(request: Request, pool=Depends(db)):
-        user = await auth.session_user(pool, request.cookies.get(COOKIE))
+        user = await users.session_user(pool, request.cookies.get(COOKIE))
         if user is None:
             raise HTTPException(401, "belum masuk")
         return user
@@ -93,8 +94,8 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
 
     @app.post("/v1/review/logout")
     async def logout(request: Request, response: Response, pool=Depends(db)):
-        user = await auth.session_user(pool, request.cookies.get(COOKIE))
-        await auth.close_session(pool, request.cookies.get(COOKIE))
+        user = await users.session_user(pool, request.cookies.get(COOKIE))
+        await users.close_session(pool, request.cookies.get(COOKIE))
         if user:
             await audit.record(pool, user["username"], "logout")
         response.delete_cookie(COOKIE, path="/")
@@ -103,7 +104,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     @app.get("/v1/review/me")
     async def me(request: Request, user=Depends(current_user)):
         profiles = load_profiles(s.schemas_dir)
-        allowed = [n for n in profiles if auth.can_open(user, n)]
+        allowed = [n for n in profiles if users.can_open(user, n)]
         clock = await request.app.state.clock_status(request)
         return {"username": user["username"], "role": user["role"],
                 "profiles": [{"name": n, "project_name": profiles[n]["project_name"]} for n in allowed],
@@ -113,7 +114,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     async def queue(queue: Literal["todo", "done"] = "todo", gate: Literal["red", "yellow", "green"] | None = None,
                     profile: str | None = None, limit: int = 50, offset: int = 0,
                     user=Depends(current_user), pool=Depends(db)):
-        rows, todo = await review_store.queue(
+        rows, todo = await reviews.queue(
             pool, profiles=review.visible_profiles(user, profile), below=below, reviewed=queue == "done", gate=gate,
             limit=max(1, min(limit, 200)), offset=max(0, offset))
         iso = lambda v: v.isoformat(timespec="seconds") if v else None  # noqa: E731
@@ -133,7 +134,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         await audit.record(pool, user["username"], "view", rec["page_id"])
         result = rec["result"] or {}
         return {
-            "page": store.public_view(rec) | {
+            "page": pages.public_view(rec) | {
                 "reviewed_by": rec["reviewed_by"], "version": rec["review_version"],
                 "photo_deleted_at": rec["photo_deleted_at"].isoformat(timespec="seconds") if rec["photo_deleted_at"] else None},
             "profile": {"name": rec["profile"], "project_name": profile["project_name"],
@@ -167,7 +168,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         profile = load_profiles(s.schemas_dir)[rec["profile"]]
         done = await review.decide(pool, user, rec, profile, decision=body.decision, data=body.data, note=body.note,
                                    version=body.version, accept_issues=body.accept_issues)
-        return store.public_view(await store.get_page(pool, str(rec["page_id"]))) | {"version": done}
+        return pages.public_view(await pages.get_page(pool, str(rec["page_id"]))) | {"version": done}
 
     @app.get("/v1/review/pages/{page_id}/audit")
     async def page_audit(page_id: str, user=Depends(current_user), pool=Depends(db)):

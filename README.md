@@ -8,7 +8,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 
 | Bagian | Keadaan |
 | :-- | :-- |
-| Pipeline per halaman: ekstraksi, normalisasi, validasi, gerbang HITL | Selesai (`app/pipeline.py`) |
+| Pipeline per halaman: ekstraksi, normalisasi, validasi, gerbang HITL | Selesai (`app/services/pipeline.py`) |
 | Bake-off model di dataset Kaggle | Selesai, laporan di `reports/` |
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
@@ -135,8 +135,8 @@ Jalankan tiga proses di terminal terpisah:
 
 ```bash
 ./scripts/run_mac_server.sh                                   # server model, port 8000
-uv run uvicorn app.api:app --host 127.0.0.1 --port 8100       # API
-uv run python -m app.worker                                   # worker
+uv run uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100       # API
+uv run python -m app.entrypoints.worker                                   # worker
 ```
 
 Unggah satu halaman dan cek hasilnya:
@@ -170,9 +170,9 @@ Batasan yang perlu diketahui:
 Buat akun dulu. Password ditanyakan di terminal (minimal 10 karakter):
 
 ```bash
-uv run python -m app.users add rina --projects catatan_kesehatan,logbook_operasional
-uv run python -m app.users add kepala --role admin     # admin melihat semua proyek
-uv run python -m app.users list
+uv run python -m app.entrypoints.users_cli add rina --projects catatan_kesehatan,logbook_operasional
+uv run python -m app.entrypoints.users_cli add kepala --role admin     # admin melihat semua proyek
+uv run python -m app.entrypoints.users_cli list
 ```
 
 Buka http://127.0.0.1:8100/review/ dan masuk.
@@ -188,7 +188,7 @@ Keamanan:
 
 - Password disimpan dengan scrypt. Sesi disimpan di cookie HttpOnly dengan SameSite=Strict, dan atribut Secure dipakai otomatis di HTTPS. Database hanya menyimpan hash token sesi.
 - Login dikunci 15 menit setelah 5 kali salah.
-- Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.users verify-audit`.
+- Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.entrypoints.users_cli verify-audit`.
 
 ### Retensi foto
 
@@ -202,8 +202,8 @@ Halaman yang masih menunggu review (kuning, merah, gagal, sampel hijau) tetap me
 Tiap proyek bisa memakai aturan sendiri lewat `"photo_retention_days"` di file skemanya, misalnya `7` untuk catatan kesehatan. `null` berarti foto proyek itu disimpan terus (misalnya untuk data latih).
 
 ```bash
-uv run python -m app.retention_cli --dry-run   # daftar foto yang akan dihapus
-uv run python -m app.retention_cli             # hapus
+uv run python -m app.entrypoints.retention_cli --dry-run   # daftar foto yang akan dihapus
+uv run python -m app.entrypoints.retention_cli             # hapus
 ```
 
 Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
@@ -237,7 +237,7 @@ Uji cepat tiga halaman smoke di Mac (bukan ukuran akurasi, hanya memastikan jalu
 Satu halaman tanpa antrean:
 
 ```python
-from app.worker import read_page
+from app.entrypoints.worker import read_page
 envelope = read_page("dataset/smoke/smoke_logbook_01.jpg", "logbook_operasional")
 ```
 
@@ -256,9 +256,9 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 2. Salin `deploy/ocr.env.example` ke `/etc/ocr/ocr.env` (chmod 600), lalu ganti semua nilai `CHANGE_ME`.
 3. Pasang `deploy/systemd/ocr-api.service` dan `ocr-worker.service`.
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
-5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
+5. Buat akun validator dengan `python -m app.entrypoints.users_cli add` (lihat UI review).
 6. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
-7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention_cli --dry-run`.
+7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.entrypoints.retention_cli --dry-run`.
 8. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
@@ -302,29 +302,34 @@ Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema o
 
 ```
 app/
-  config.py           pengaturan dari environment
-  schema_registry.py  memuat schemas/*.json
-  extractor.py        klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
-  reading.py          hasil satu panggilan model dan antarmuka PageReader
-  validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
-  pipeline.py         satu halaman: Pola 1 atau Pola 2, normalisasi, validasi, envelope v2
-  confidence.py       confidence per kata dari logprob token
-  store.py            tabel pages di PostgreSQL
-  broker.py           topologi RabbitMQ dan publish
-  jobs.py             prioritas, jendela jadwal, backoff
-  worker.py           worker antrean
-  api.py              API upload dan status
-  tus.py              upload resumable (protokol tus 1.0.0)
-  uploads.py          berkas upload tus yang belum selesai
-  intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
-  review_routes.py    API review (HTTP): login, antrean, detail halaman, keputusan
-  review.py           aturan review: hak akses, cek koreksi, syarat keputusan; tanpa HTTP
-  review_store.py     query review: antrean, sampel hijau, simpan keputusan
-  auth.py             akun validator, scrypt, sesi
-  audit.py            audit log berantai hash
-  users.py            CLI akun dan cek audit log
-  retention.py        job penghapusan foto sesuai retensi
-  clock.py            status sinkron jam server (chrony, timesyncd)
+  config.py             pengaturan dari environment
+  domain/               aturan murni, tanpa I/O
+    validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
+    normalize.py        rapikan output model: kolom kosong, jenis dokumen, tanggal
+    confidence.py       confidence per kata dari logprob token
+    reading.py          hasil satu panggilan model dan antarmuka PageReader
+    sampling.py         ambang sampel halaman hijau
+    jobs.py             prioritas, jendela jadwal, backoff
+    evaluation.py       metrik akurasi untuk benchmark
+  services/             alur kerja, tanpa HTTP
+    pipeline.py         satu halaman: Pola 1 atau Pola 2, validasi, envelope v2
+    intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
+    review.py           hak akses, cek koreksi, syarat keputusan
+    retention.py        penghapusan foto sesuai retensi
+  adapters/             akses ke dunia luar
+    vlm.py              klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
+    broker.py           topologi RabbitMQ dan publish
+    schema_registry.py  memuat schemas/*.json
+    uploads.py          berkas upload tus yang belum selesai
+    clock.py            status sinkron jam server (chrony, timesyncd)
+    db/                 PostgreSQL: connection, pages, reviews, users (akun, sesi), audit (berantai hash)
+  entrypoints/          pintu masuk
+    api.py              API upload dan status
+    tus.py              upload resumable (protokol tus 1.0.0)
+    review_routes.py    API review
+    worker.py           worker antrean
+    users_cli.py        CLI akun dan cek audit log
+    retention_cli.py    CLI job retensi
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
@@ -334,6 +339,8 @@ deploy/               unit systemd (API, worker, timer retensi), konfigurasi chr
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
 ```
+
+Arah import: `entrypoints` → `services` → `adapters` → `domain`. `domain` tidak mengimpor lapisan lain, dan `pipeline.py` menerima klien model lewat parameter `make_reader`. Aturan ini dijaga `tests/test_architecture.py`.
 
 ## Branch
 

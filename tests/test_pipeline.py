@@ -6,11 +6,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from app import pipeline, worker
+from app.adapters.vlm import VLMClient
 from app.config import get_settings
-from app.confidence import word_confidences
-from app.extractor import VLMClient
-from app.reading import CallResult
+from app.domain.confidence import word_confidences
+from app.domain.reading import CallResult
+from app.entrypoints import worker
+from app.services import pipeline
 
 from .conftest import jpeg_bytes
 

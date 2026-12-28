@@ -5,7 +5,8 @@ import uuid
 
 import pytest
 
-from app import broker, store
+from app.adapters import broker
+from app.adapters.db import pages
 
 from .conftest import jpeg_bytes
 
@@ -43,7 +44,7 @@ async def test_upload_in_chunks_with_resume(client, pool, channel, settings):
     r = await send(client, url, data[:half], 0)
     assert r.status_code == 204 and r.headers["upload-offset"] == str(half)
     assert "x-page-id" not in r.headers
-    assert await store.get_page(pool, pid) is None
+    assert await pages.get_page(pool, pid) is None
 
     # Connection dropped here; the phone asks where to continue.
     r = await client.head(url, headers=TUS)
@@ -51,7 +52,7 @@ async def test_upload_in_chunks_with_resume(client, pool, channel, settings):
 
     r = await send(client, url, data[half:], half)
     assert r.status_code == 204 and r.headers["x-page-id"] == pid and r.headers["x-page-duplicate"] == "0"
-    rec = await store.get_page(pool, pid)
+    rec = await pages.get_page(pool, pid)
     assert rec["status"] == "queued" and rec["enqueued_at"] is not None
     assert (settings.upload_dir / f"{pid}.jpg").read_bytes() == data
     assert await broker.waiting(channel, settings.queue_name) == 1
@@ -104,7 +105,7 @@ async def test_not_an_image_is_415_and_cleaned_up(client, pool, settings):
     url = (await create(client, data, pid)).headers["location"]
     r = await send(client, url, data, 0)
     assert r.status_code == 415
-    assert await store.get_page(pool, pid) is None
+    assert await pages.get_page(pool, pid) is None
     assert not list((settings.upload_dir / ".tus").iterdir())
     assert (await client.head(url, headers=TUS)).status_code == 404
 

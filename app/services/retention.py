@@ -1,7 +1,7 @@
 """Photo retention job (brief §1.5, §3.2, C.2-R11 item 6). Run daily from a systemd timer.
 
-    uv run python -m app.retention_cli --dry-run   list what would be deleted
-    uv run python -m app.retention_cli             delete
+    uv run python -m app.entrypoints.retention_cli --dry-run   list what would be deleted
+    uv run python -m app.entrypoints.retention_cli             delete
 
 A photo is deleted when its page no longer needs it:
   - a reviewer approved it or asked for a new photo, and that was PHOTO_RETENTION_DAYS ago, or
@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import store
-from .config import Settings
-from .sampling import sample_below
-from .schema_registry import load_profiles
-from .uploads import Uploads
+from ..adapters.db import pages
+from ..adapters.schema_registry import load_profiles
+from ..adapters.uploads import Uploads
+from ..config import Settings
+from ..domain.sampling import sample_below
 
 log = logging.getLogger("ocr.retention")
 ACTOR = "retention"
@@ -50,7 +50,7 @@ async def due(pool, s: Settings, now: datetime | None = None) -> list[dict]:
     """Pages whose photo can go, oldest first."""
     now = now or datetime.now(timezone.utc)
     profiles = load_profiles(s.schemas_dir)
-    rows = await store.decided_photos(pool, sample_below(s.review_sample_pct))
+    rows = await pages.decided_photos(pool, sample_below(s.review_sample_pct))
     out = []
     for r in rows:
         days = days_for(profiles.get(r["profile"]), s.photo_retention_days)
@@ -90,7 +90,7 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
         except FileNotFoundError:
             # Deleted earlier but not recorded (crash between unlink and the update): record it now.
             rep.already_gone += 1
-        await store.record_photo_deleted(pool, page["page_id"], actor=ACTOR, detail={
+        await pages.record_photo_deleted(pool, page["page_id"], actor=ACTOR, detail={
             "reason": page["reason"], "retention_days": page["days"], "sha256": page["sha256"]})
 
     if not dry_run:

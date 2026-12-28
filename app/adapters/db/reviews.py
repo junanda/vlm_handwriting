@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from . import audit
-from .store import sample_sql
+from .pages import sample_sql
 
 
 async def login_failures(pool, username: str, window: timedelta) -> int:

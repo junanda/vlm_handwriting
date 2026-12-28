@@ -72,7 +72,7 @@ class Settings:
     # without review. "off" keeps photos. A profile can set its own "photo_retention_days".
     photo_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("PHOTO_RETENTION_DAYS", "30")))
 
-    # Server clock (app/clock.py). Offsets past this count as not synchronised; the worker checks this often.
+    # Server clock (app/adapters/clock.py). Offsets past this count as not synchronised; the worker checks this often.
     clock_max_offset_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_MAX_OFFSET_S", "1.0")))
     clock_check_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_CHECK_S", "600")))
 

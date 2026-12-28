@@ -2,7 +2,7 @@
 in PostgreSQL, publishes the page ID to RabbitMQ and answers right away. The phone polls the status
 when it has signal.
 
-    uv run uvicorn app.api:app --host 127.0.0.1 --port 8100
+    uv run uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100
 
 Endpoints (bearer auth with API_TOKEN when it is set):
   POST /v1/pages                  multipart: file, profile, page_id (UUID made on the phone, optional)
@@ -11,9 +11,9 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   GET  /v1/pages/{page_id}/result envelope v2 once the page is done
   GET  /v1/queue                  waiting messages, pages per status, scheduled-mode window
   GET  /v1/profiles               project profiles the phone can pick
-  /v1/tus                         resumable upload (tus 1.0.0), see app/tus.py
+  /v1/tus                         resumable upload (tus 1.0.0), see app/entrypoints/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
-  /v1/review/...                  review API with session login, see app/review_routes.py
+  /v1/review/...                  review API with session login, see app/entrypoints/review_routes.py
   GET  /app/                      capture PWA (web/capture)
   GET  /review/                   review UI for validators (web/review)
 """
@@ -34,11 +34,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import broker, clock, intake, review_routes, store, tus
-from .config import ROOT, Settings, get_settings
-from .connection import connect
-from .jobs import in_window, next_window_start, parse_window, priority_of
-from .schema_registry import load_profiles
+from ..adapters import broker, clock
+from ..adapters.db import pages
+from ..adapters.db.connection import connect
+from ..adapters.schema_registry import load_profiles
+from ..config import ROOT, Settings, get_settings
+from ..domain.jobs import in_window, next_window_start, parse_window, priority_of
+from ..services import intake
+from . import review_routes, tus
 
 CHUNK = 1 << 20
 WEB_DIR = ROOT / "web" / "capture"
@@ -141,20 +144,20 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
 
     @app.get("/v1/pages/{page_id}", dependencies=[Depends(auth)])
     async def page_status(page_id: str, pool=Depends(db)):
-        rec = await store.get_page(pool, _page_id(page_id))
+        rec = await pages.get_page(pool, _page_id(page_id))
         if rec is None:
             raise HTTPException(404, "halaman tidak ditemukan")
-        return store.public_view(rec)
+        return pages.public_view(rec)
 
     @app.post("/v1/pages/status", dependencies=[Depends(auth)])
     async def many_status(q: StatusQuery, pool=Depends(db)):
         ids = [_page_id(x) for x in q.page_ids]
-        found = await store.get_pages(pool, ids)
-        return {pid: store.public_view(found[pid]) if pid in found else None for pid in ids}
+        found = await pages.get_pages(pool, ids)
+        return {pid: pages.public_view(found[pid]) if pid in found else None for pid in ids}
 
     @app.get("/v1/pages/{page_id}/result", dependencies=[Depends(auth)])
     async def page_result(page_id: str, pool=Depends(db)):
-        rec = await store.get_page(pool, _page_id(page_id))
+        rec = await pages.get_page(pool, _page_id(page_id))
         if rec is None:
             raise HTTPException(404, "halaman tidak ditemukan")
         if rec["review_status"] == "approved":
@@ -162,7 +165,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
             return (rec["result"] or {}) | {"human_review": {
                 "data": rec["reviewed"], "by": rec["reviewed_by"],
                 "at": rec["reviewed_at"].isoformat(timespec="seconds"), "note": rec["review_note"]}}
-        if rec["status"] != store.DONE:
+        if rec["status"] != pages.DONE:
             raise HTTPException(409, f"belum selesai (status: {rec['status']})")
         if rec["result"] is None:  # timed out: done/red with no model output
             raise HTTPException(404, f"tidak ada hasil model: {rec['error'] or 'lihat status'}")
@@ -175,7 +178,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         nxt = next_window_start(window, now)
         return {
             "waiting": await broker.waiting(ch, s.queue_name),
-            "pages": await store.count_by_status(pool),
+            "pages": await pages.count_by_status(pool),
             "worker_max_jobs": s.worker_max_jobs,
             "schedule_window": s.schedule_window or None,
             "processing_now_allowed": in_window(window, now),

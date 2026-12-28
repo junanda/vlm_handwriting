@@ -10,7 +10,7 @@ User=ocr
 WorkingDirectory=/opt/ocr
 EnvironmentFile=/etc/ocr/ocr.env
 # Behind Caddy (TLS) on the same host; never expose this port directly.
-ExecStart=/opt/ocr/.venv/bin/uvicorn app.api:app --host 127.0.0.1 --port 8100
+ExecStart=/opt/ocr/.venv/bin/uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100
 Restart=always
 RestartSec=5
 

@@ -5,7 +5,8 @@ import logging
 
 import pytest
 
-from app import auth, retention_cli, store, users
+from app.adapters.db import pages, users
+from app.entrypoints import retention_cli, users_cli
 
 from .conftest import DB_URL
 from .test_retention import age, photo
@@ -27,38 +28,38 @@ def type_password(monkeypatch, pw):
 
 async def test_account_life_cycle(env, pool, monkeypatch, capsys):
     type_password(monkeypatch, PW)
-    assert await users.main(["add", "rina", "--projects", "logbook_operasional", "--password-stdin"]) == 0
-    assert await auth.authenticate(pool, "rina", PW)
+    assert await users_cli.main(["add", "rina", "--projects", "logbook_operasional", "--password-stdin"]) == 0
+    assert await users.authenticate(pool, "rina", PW)
 
     type_password(monkeypatch, PW)
     with pytest.raises(SystemExit, match="sudah ada"):
-        await users.main(["add", "rina", "--password-stdin"])
+        await users_cli.main(["add", "rina", "--password-stdin"])
     with pytest.raises(SystemExit, match="profil tidak dikenal"):
-        await users.main(["add", "budi", "--projects", "salah", "--password-stdin"])
+        await users_cli.main(["add", "budi", "--projects", "salah", "--password-stdin"])
     type_password(monkeypatch, "pendek")
     with pytest.raises(SystemExit, match="minimal"):
-        await users.main(["add", "budi", "--password-stdin"])
+        await users_cli.main(["add", "budi", "--password-stdin"])
 
-    token = await auth.open_session(pool, "rina", 1)
+    token = await users.open_session(pool, "rina", 1)
     type_password(monkeypatch, PW + "-baru")
-    assert await users.main(["passwd", "rina", "--password-stdin"]) == 0
-    assert await auth.session_user(pool, token) is None
-    assert await auth.authenticate(pool, "rina", PW + "-baru")
+    assert await users_cli.main(["passwd", "rina", "--password-stdin"]) == 0
+    assert await users.session_user(pool, token) is None
+    assert await users.authenticate(pool, "rina", PW + "-baru")
 
     capsys.readouterr()
-    assert await users.main(["list"]) == 0
+    assert await users_cli.main(["list"]) == 0
     assert capsys.readouterr().out.split() == ["rina", "reviewer", "aktif", "logbook_operasional"]
 
-    token = await auth.open_session(pool, "rina", 1)
-    assert await users.main(["disable", "rina"]) == 0
-    assert await auth.session_user(pool, token) is None
-    assert await auth.authenticate(pool, "rina", PW + "-baru") is None
-    await users.main(["list"])
+    token = await users.open_session(pool, "rina", 1)
+    assert await users_cli.main(["disable", "rina"]) == 0
+    assert await users.session_user(pool, token) is None
+    assert await users.authenticate(pool, "rina", PW + "-baru") is None
+    await users_cli.main(["list"])
     assert "nonaktif" in capsys.readouterr().out
 
     actions = [r["action"] for r in await pool.fetch("SELECT action FROM audit_log ORDER BY id")]
     assert actions == ["user_add", "user_passwd", "user_disable"]
-    assert await users.main(["verify-audit"]) == 0
+    assert await users_cli.main(["verify-audit"]) == 0
     assert "3 baris diperiksa: rantai hash utuh" in capsys.readouterr().out
 
 
@@ -70,7 +71,7 @@ async def test_retention_command(env, pool, settings, caplog):
     assert photo(settings, pid).exists() and "1 foto akan dihapus" in caplog.text
     assert await retention_cli.main([]) == 0
     assert not photo(settings, pid).exists()
-    assert (await store.get_page(pool, pid))["photo_deleted_at"] is not None
+    assert (await pages.get_page(pool, pid))["photo_deleted_at"] is not None
 
     outside = await done_page(pool, settings)
     await age(pool, outside, 31, "approved")

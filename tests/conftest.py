@@ -9,10 +9,11 @@ import httpx
 import pytest
 from PIL import Image
 
-from app import broker, store
-from app.api import create_app
+from app.adapters import broker
+from app.adapters.db import pages
+from app.adapters.db.connection import connect
 from app.config import get_settings
-from app.connection import connect
+from app.entrypoints.api import create_app
 
 DB_URL = os.getenv("TEST_DATABASE_URL", "postgresql://ocr:ocr@127.0.0.1:5433/ocr")
 AMQP_URL = os.getenv("TEST_AMQP_URL", "amqp://ocr:ocr@127.0.0.1:5673/")
@@ -82,7 +83,7 @@ def fake_envelope(gate: str = "green", retryable: bool = False, reasons: list | 
 
 async def add_page(pool, page_id=None, profile="logbook_operasional", priority="normal", sha=None, path=None):
     pid = page_id or str(uuid.uuid4())
-    await store.insert_page(pool, page_id=pid, profile=profile, priority=priority,
+    await pages.insert_page(pool, page_id=pid, profile=profile, priority=priority,
                             sha256=sha or pid, path=path or f"/photos/{pid}.jpg")
     return pid
 

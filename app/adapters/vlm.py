@@ -16,8 +16,8 @@ from openai import APIConnectionError, APITimeoutError, InternalServerError, Ope
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
-from .config import Settings, get_settings
-from .reading import CallResult
+from ..config import Settings, get_settings
+from ..domain.reading import CallResult
 
 register_heif_opener()  # iPad/iPhone cameras save HEIC by default
 
