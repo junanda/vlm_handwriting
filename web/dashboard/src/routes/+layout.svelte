@@ -59,17 +59,22 @@
 		<p class="brand">Dashboard OCR</p>
 		<nav aria-label="Menu utama">
 			<a href={resolve('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>Ringkasan</a>
+			<a href={resolve('/data')} aria-current={page.route.id?.startsWith('/data') ? 'page' : undefined}>Data</a>
 			<a href={resolve('/unggah')} aria-current={page.route.id === '/unggah' ? 'page' : undefined}>Unggah</a>
 			<a href="/review/" data-sveltekit-reload>
 				Tinjau{#if live.todo}<span class="todo num">{count(live.todo)}<span class="visually-hidden"> perlu dicek</span></span>{/if}
 			</a>
+			{#if session.me.role === 'admin'}
+				<a href={resolve('/proses')} aria-current={page.route.id === '/proses' ? 'page' : undefined}>Proses</a>
+				<a href={resolve('/model')} aria-current={page.route.id === '/model' ? 'page' : undefined}>Model</a>
+			{/if}
 		</nav>
 		<p class="who">
 			<span>{session.me.username} ({session.me.role === 'admin' ? 'admin' : 'validator'})</span>
 			<button class="link" onclick={logout}>Keluar</button>
 		</p>
 	</header>
-	<main>
+	<main class={{ wide: page.route.id === '/data/[id]' }}>
 		<div class="notices" role="status">
 			{#if disconnected}
 				<p class="notice">
@@ -142,6 +147,9 @@
 		margin: 0 auto;
 		padding: 28px 24px 64px;
 	}
+	.wide {
+		max-width: 1600px;
+	}
 	.center {
 		min-height: 100dvh;
 		display: grid;
@@ -168,6 +176,7 @@
 		nav {
 			order: 1;
 			flex: 1 0 100%;
+			flex-wrap: wrap;
 		}
 		nav a {
 			min-height: 46px;

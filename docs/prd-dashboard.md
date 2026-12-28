@@ -4,6 +4,8 @@
 | :-- | :-- |
 | Status | Disetujui pemilik proyek, 28 Desember 2026 |
 | Tanggal | 28 Desember 2026 |
+| Kemajuan | Fase 1 selesai. Fase 2 menunggu hasil Fase 0 |
+| Dokumen terkait | [Panduan dashboard](dashboard.md), [Skema database](database.md) |
 | Teknologi | Svelte 5 dengan SvelteKit, di atas API FastAPI yang sudah ada |
 
 ## 1. Ringkasan

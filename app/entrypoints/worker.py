@@ -42,6 +42,7 @@ from ..services.pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
 _UNSET = object()
+GATE_NAMES = {"green": "hijau", "yellow": "kuning", "red": "merah"}
 read_page = partial(process_page, make_reader=VLMClient)
 
 
@@ -116,7 +117,7 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
                        review_reasons=meta["review_reasons"], latency_s=envelope["quality"]["latency_s"],
                        result=envelope)
     await event("done", envelope["quality"]["latency_s"],
-                message=f"{meta['review_gate']}, {len(meta['review_reasons'])} hal perlu dicek")
+                message=f"{GATE_NAMES[meta['review_gate']]}, {len(meta['review_reasons'])} hal perlu dicek")
     return Outcome(meta["review_gate"], prio)
 
 

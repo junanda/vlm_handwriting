@@ -54,12 +54,13 @@ async def accept(s: Settings, pool, channel, src: Path, *, page_id: str, profile
     name = profile["profile_name"]
     await events.record(pool, page_id, name, "received")
     # The page is stored; if publishing fails the worker's sweep publishes it later.
+    # Noted before publishing: an idle worker starts the page before publish() returns.
+    await events.record(pool, page_id, name, "queued")
     try:
         await broker.publish(channel, s.queue_name, page_id, prio)
         await pages.mark_enqueued(pool, page_id)
-        await events.record(pool, page_id, name, "queued")
     except Exception:
         log.exception("publish failed for %s; left for the worker sweep", page_id)
-        await events.record(pool, page_id, name, "queued", level=WARNING,
+        await events.record(pool, page_id, name, "retry", level=WARNING,
                             message="RabbitMQ tidak menerima; worker mengantrekan ulang")
     return pages.public_view(await pages.get_page(pool, page_id)), True

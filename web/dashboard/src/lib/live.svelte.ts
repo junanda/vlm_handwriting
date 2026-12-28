@@ -15,7 +15,7 @@ class Live {
 		return t ? t.red + t.yellow + t.green : 0;
 	});
 
-	onChange: (c: Change) => void = () => {};
+	#listeners = new Set<(c: Change) => void>();
 	/** The stream (re)started: changes since the last one were missed. */
 	onReady: () => void = () => {};
 
@@ -24,6 +24,12 @@ class Live {
 	#failures = 0;
 	#refresh?: ReturnType<typeof setTimeout>;
 	#run = 0; // raised by stop(), so answers for the previous user are dropped
+
+	/** Calls fn for every page change; returns the function that stops it. */
+	listen(fn: (c: Change) => void): () => void {
+		this.#listeners.add(fn);
+		return () => this.#listeners.delete(fn);
+	}
 
 	start() {
 		this.stop();
@@ -52,7 +58,8 @@ class Live {
 			this.onReady();
 		});
 		source.addEventListener('page', (e) => {
-			this.onChange(JSON.parse(e.data));
+			const change: Change = JSON.parse(e.data);
+			for (const fn of this.#listeners) fn(change);
 			this.#soon();
 		});
 		source.onerror = () => {

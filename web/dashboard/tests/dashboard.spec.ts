@@ -150,9 +150,117 @@ test('layar HP: tidak ada yang keluar dari lebar layar', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 700 });
 	await login(page, 'kepala');
 	await expect(page.getByText('Penyimpanan foto')).toBeVisible();
-	for (const path of ['/admin/', '/admin/unggah']) {
+	await expect(page.getByRole('link', { name: 'Model' })).toBeInViewport({ ratio: 1 }); // every menu within reach
+	for (const path of ['/admin/', '/admin/unggah', '/admin/data', '/admin/proses', '/admin/model']) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 	}
+});
+
+/** Uploads one photo and returns the ID of its page once it has been read. */
+async function readPage(page: Page, name: string, shade: number): Promise<string> {
+	await page.goto('/admin/unggah');
+	await page.getByLabel('Jenis buku').waitFor();
+	if (await page.locator('select#profile').count()) await page.getByLabel('Jenis buku').selectOption('logbook_operasional');
+	await chooser(page).setInputFiles(await photo(page, name, shade));
+	const href = await row(page, name).getByRole('link', { name: /Buka hasil/ }).getAttribute('href');
+	return href!.split('/').pop()!;
+}
+
+test('data: detail menampilkan hasil baca, koreksi validator, dan linimasa', async ({ page }) => {
+	await login(page, 'rina');
+	const id = await readPage(page, 'detail.jpg', 20);
+	await row(page, 'detail.jpg').getByRole('link').click();
+	await expect(page.getByRole('heading', { name: 'Logbook Operasional' })).toBeVisible();
+	await expect(page.getByRole('img')).toBeVisible();
+	const fields = page.getByRole('region', { name: 'Hasil baca' });
+	await expect(fields.getByRole('row', { name: /09:30/ })).toContainText("OCR ragu membaca '9'");
+	const timeline = page.getByRole('region', { name: 'Linimasa proses' });
+	for (const stage of ['Diterima', 'Masuk antrean', 'Mulai dibaca', 'Baca gambar', 'Selesai'])
+		await expect(timeline.getByRole('cell', { name: stage, exact: true })).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Riwayat pengguna' })).toContainText('rina mengunggah');
+
+	// The reviewer removes the first row and corrects one field; the open page follows by itself.
+	const d = await (await page.request.get(`/v1/review/pages/${id}`)).json();
+	const data = d.model.data;
+	data.extracted_records.shift();
+	data.extracted_records[0].jam = '09:50';
+	const saved = await page.request.post(`/v1/review/pages/${id}`, {
+		data: { decision: 'approve', data, version: d.page.version }
+	});
+	expect(saved.ok()).toBe(true);
+	await expect(page.getByText('Disetujui oleh rina').first()).toBeVisible({ timeout: 5000 });
+	await expect(page.getByText('Kuning: perlu dicek')).toHaveCount(0);
+	await expect(fields.getByRole('row', { name: /09:30/ })).toContainText('09:50');
+	await expect(fields.getByText('Baris 1 (dihapus validator)')).toBeVisible();
+	await page.getByLabel('Hanya yang diubah').check();
+	await expect(fields.getByText('Bersihkan panel')).toHaveCount(0); // unchanged, although it moved up a row
+	await expect(fields.getByText('Kepala halaman')).toHaveCount(0);
+});
+
+test('data: foto bisa diperbesar, digeser, dan diputar dengan keyboard', async ({ page }) => {
+	await login(page, 'rina');
+	await page.goto(`/admin/data/${await readPage(page, 'zoom.jpg', 200)}`);
+	const img = page.getByRole('img');
+	await expect(img).toBeVisible();
+	const before = (await img.boundingBox())!;
+	await page.getByRole('group', { name: /Foto halaman/ }).focus();
+	await page.keyboard.press('+');
+	const zoomed = (await img.boundingBox())!;
+	expect(zoomed.width).toBeGreaterThan(before.width * 1.3);
+	await page.keyboard.press('ArrowRight');
+	expect((await img.boundingBox())!.x).toBeLessThan(zoomed.x);
+	await page.getByRole('button', { name: 'Putar' }).click();
+	const turned = (await img.boundingBox())!;
+	expect(turned.height).toBeGreaterThan(turned.width); // 64x48 on its side
+});
+
+test('data: saringan tersimpan di alamat, dan foto yang dihapus dijelaskan', async ({ page }) => {
+	await login(page, 'rina');
+	const id = await readPage(page, 'saring.jpg', 20);
+	await page.getByRole('link', { name: 'Data' }).click();
+	await page.getByLabel('Warna').selectOption('yellow');
+	await expect(page).toHaveURL(/gate=yellow/);
+	await expect(page.getByRole('link', { name: 'Hapus saringan' })).toBeVisible();
+	await expect(page.getByText('Hijau: selesai')).toHaveCount(0);
+	await page.getByLabel('Sampai').fill('2020-01-01');
+	await expect(page.getByText('0 halaman sesuai saringan')).toBeVisible();
+	await page.goBack();
+	await expect(page.getByLabel('Warna')).toHaveValue('yellow');
+	await expect(page.locator(`a[href$="${id}"]`)).toBeVisible();
+
+	await page.route(`/v1/review/pages/${id}`, async (r) => {
+		const res = await r.fetch();
+		const body = await res.json();
+		body.page.photo_deleted_at = '2026-12-01T00:00:00+00:00';
+		await r.fulfill({ response: res, json: body });
+	});
+	await page.locator(`a[href$="${id}"]`).click();
+	await expect(page.getByText(/Foto sudah dihapus pada .* sesuai aturan retensi/)).toBeVisible();
+	await page.goto('/admin/data/00000000-0000-4000-8000-000000000000');
+	await expect(page.getByRole('heading', { name: 'Halaman tidak ditemukan' })).toBeVisible();
+});
+
+test('proses dan model: admin melihat, validator tidak', async ({ page }) => {
+	await login(page, 'kepala');
+	const id = await readPage(page, 'log.jpg', 200);
+	await page.getByRole('link', { name: 'Proses' }).click();
+	await expect(page.getByRole('cell', { name: 'Baca gambar' }).first()).toBeVisible();
+	await page.getByLabel('ID halaman').fill('salah');
+	await page.getByLabel('ID halaman').press('Enter');
+	await expect(page.getByText('Tempel ID halaman lengkap')).toBeVisible();
+	await page.getByLabel('ID halaman').fill(id);
+	await page.getByLabel('ID halaman').press('Enter');
+	await expect(page.getByRole('cell', { name: 'Diterima' })).toHaveCount(1);
+	await page.getByLabel('Tingkat').selectOption('error');
+	await expect(page.getByText('Tidak ada kejadian yang sesuai saringan.')).toBeVisible();
+
+	await page.getByRole('link', { name: 'Model' }).click();
+	await expect(page.getByRole('row', { name: /Model VLM/ })).toContainText('VLM_MODEL');
+	await expect(page.getByRole('row', { name: /Catatan Kesehatan/i })).toContainText('Ya');
+	await page.getByRole('button', { name: 'Keluar' }).click();
+	await login(page, 'rina', '/admin/proses');
+	await expect(page.getByText('Menu ini hanya untuk admin.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Model' })).toHaveCount(0);
 });

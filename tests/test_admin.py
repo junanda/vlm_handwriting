@@ -161,7 +161,7 @@ async def test_timeline_of_a_page_that_is_retried(pool, settings):
     assert [(e["stage"], e["level"], e["attempt"]) for e in log] == [
         ("started", "info", 1), ("retry", "warning", 1), ("started", "info", 2), ("read", "info", 2), ("done", "info", 2)]
     assert log[1]["message"].startswith("ValueError; dicoba lagi") and log[3]["duration_s"] == 1.2
-    assert log[-1]["message"] == "yellow, 1 hal perlu dicek"
+    assert log[-1]["message"] == "kuning, 1 hal perlu dicek"
     assert "Budi" not in json.dumps(log)  # never page content
 
 
@@ -200,9 +200,9 @@ async def test_a_page_survives_when_events_cannot_be_written(pool, settings):
 
 
 @pytest.mark.parametrize("mode, script, stages", [
-    ("pola1", {"vlm": LOGBOOK}, ["read"]),
-    ("pola2", {"ocr": None, "map": LOGBOOK}, ["ocr", "map"]),
-    ("pola2", {"ocr": "gagal", "vlm": LOGBOOK}, ["ocr", "read"]),
+    ("pola1", {"vlm": LOGBOOK}, ["read", "validate"]),
+    ("pola2", {"ocr": None, "map": LOGBOOK}, ["ocr", "map", "validate"]),
+    ("pola2", {"ocr": "gagal", "vlm": LOGBOOK}, ["ocr", "read", "validate"]),
 ])
 def test_pipeline_notes_each_step(tmp_path, mode, script, stages):
     img = tmp_path / "p.jpg"
@@ -213,7 +213,7 @@ def test_pipeline_notes_each_step(tmp_path, mode, script, stages):
     seen = []
     s = dataclasses.replace(get_settings(), pipeline_mode=mode)
     pipeline.process_page(str(img), "logbook_operasional", s, lambda *a: seen.append(a), make_reader=FakeClient)
-    assert [n[0] for n in seen] == stages and all(n[1] == 2.0 for n in seen)
+    assert [n[0] for n in seen] == stages and all(n[1] == 2.0 for n in seen[:-1])
     if script.get("ocr") == "gagal":
         assert seen[0][2:] == ("error", "output berulang")
 

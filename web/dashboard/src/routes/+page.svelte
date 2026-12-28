@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import Health from '#lib/Health.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -54,7 +55,7 @@
 					{#each o.processing as p (p.page_id)}
 						<tr>
 							<td>{session.projectName(p.profile)}</td>
-							<td class="num" title={p.page_id}>{p.page_id.slice(0, 8)}</td>
+							<td><a class="num" href={resolve('/data/[id]', { id: p.page_id })}>{p.page_id.slice(0, 8)}</a></td>
 							<td class="num">{duration(p.running_s + sinceLoad)}</td>
 							<td class="num">ke-{p.attempts}</td>
 						</tr>
@@ -141,20 +142,6 @@
 	}
 	.green b {
 		color: var(--green);
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	th,
-	td {
-		text-align: left;
-		padding: 8px 12px 8px 0;
-		border-bottom: 1px solid var(--line);
-	}
-	th {
-		font-size: 0.85rem;
-		color: var(--muted);
 	}
 	.queue {
 		margin-top: 10px;

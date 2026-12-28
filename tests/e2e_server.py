@@ -29,6 +29,9 @@ from app.entrypoints.worker import Worker
 from .conftest import AMQP_URL, DB_URL, fake_envelope
 
 PASSWORD = "kata-sandi-e2e"
+HEADER = {"tanggal": "2026-03-02", "lokasi_atau_unit": "Gardu 4", "petugas_piket": "Petugas A"}
+ROWS = [{"jam": jam, "aktivitas_atau_temuan": what, "status": "Normal", "tindak_lanjut": None, "paraf": True, "field_flags": []}
+        for jam, what in [("07:00", "Cek suhu trafo"), ("09:30", "Cek oli"), ("13:15", "Bersihkan panel")]]
 
 
 def read(path, profile, s, note):
@@ -36,7 +39,9 @@ def read(path, profile, s, note):
     note("read", 0.4)
     with Image.open(path) as img:
         dark = img.convert("L").getpixel((0, 0)) < 100
-    return fake_envelope("yellow", reasons=["header_context.nama: ragu"]) if dark else fake_envelope()
+    envelope = fake_envelope("yellow", reasons=["extracted_records[1].jam: OCR ragu membaca '9'"]) if dark else fake_envelope()
+    envelope["document_metadata"] |= {"document_type": "logbook_harian_teknisi", "page_number_detected": 7}
+    return envelope | {"model": "model-tiruan", "pipeline": "pola1", "header_context": HEADER, "extracted_records": ROWS}
 
 
 async def main(port: int) -> None:

@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Login, Ringkasan, dan Unggah selesai, diuji di Chrome; menu Data, Proses, dan Model belum dibuat |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1 selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto, notifikasi, dan mengubah model dari UI belum dibuat |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
@@ -211,24 +211,9 @@ Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retent
 
 ### Dashboard
 
-Dashboard ada di `/admin/`, memakai akun yang sama dengan UI review. Isinya saat ini:
+Dashboard ada di `/admin/`, memakai akun yang sama dengan UI review. Menunya: Ringkasan, Data, Unggah, dan Tinjau (membuka UI review) untuk semua akun, ditambah Proses dan Model untuk admin.
 
-- **Ringkasan**: halaman yang perlu dicek, yang sedang dibaca, dan jumlah per status. Admin juga melihat kesehatan sistem. Angka berubah sendiri tanpa memuat ulang.
-- **Unggah**: pilih jenis buku, lalu seret atau pilih banyak foto. Tiap berkas punya kemajuan dan status sendiri, dan yang gagal karena jaringan bisa diulang satu per satu.
-- **Tinjau**: membuka UI review.
-
-Kodenya di `web/dashboard/` (SvelteKit). Node.js 24 hanya dibutuhkan untuk build, tidak di server:
-
-```bash
-cd web/dashboard
-npm ci
-npm run build      # hasilnya di web/dashboard/build, disajikan API setelah dijalankan ulang
-npm run dev        # untuk pengembangan: http://localhost:5173/admin/, API tetap di port 8100
-npm run check      # cek tipe
-npm test           # build, lalu uji di Chrome dengan API, PostgreSQL, dan RabbitMQ sungguhan
-```
-
-Tanpa build, API tetap berjalan dan `/admin/` menampilkan pesan bahwa dashboard belum dipasang.
+Cara pakai tiap menu, susunan kode, dan cara build ada di [docs/dashboard.md](docs/dashboard.md). Tanpa hasil build, API tetap berjalan dan `/admin/` hanya menampilkan pesan bahwa dashboard belum dipasang.
 
 ### API dashboard
 
@@ -245,7 +230,7 @@ Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya send
 | `GET /v1/admin/logs` | Kejadian proses, dengan filter | Admin |
 | `GET /v1/admin/config` | Konfigurasi model yang berlaku dan asalnya, tanpa rahasia | Admin |
 
-Kejadian proses (`page_events`) hanya berisi tahap, durasi, dan jenis error, tidak pernah isi halaman. Job retensi menghapusnya setelah `EVENTS_RETENTION_DAYS` hari.
+Isi tiap tabel dijelaskan di [docs/database.md](docs/database.md). Kejadian proses (`page_events`) hanya berisi tahap, durasi, dan jenis error, tidak pernah isi halaman. Job retensi menghapusnya setelah `EVENTS_RETENTION_DAYS` hari.
 
 ### Jam server
 
@@ -423,6 +408,7 @@ app/
     retention_cli.py    CLI job retensi
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
+docs/                 PRD dashboard, panduan dashboard, skema database
 web/dashboard/        dashboard admin dan validator (SvelteKit), dengan uji Playwright
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
