@@ -173,5 +173,12 @@ def diff_leaves(a, b, prefix="") -> list[str]:
         for i, (x, y) in enumerate(zip(a, b)):
             out += diff_leaves(x, y, f"{prefix}[{i}]")
         return out
-    norm = lambda v: re.sub(r"\s+", " ", str(v)).strip().casefold() if v is not None else None
-    return [] if norm(a) == norm(b) else [prefix]
+    return [] if _comparable(a) == _comparable(b) else [prefix]
+
+
+def _comparable(v) -> str | None:
+    if v is None:
+        return None
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)  # 58.0 and 58 are the same reading
+    return re.sub(r"\s+", " ", str(v)).strip().casefold()

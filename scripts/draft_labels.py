@@ -75,8 +75,7 @@ def draft_page(image: Path, profile: dict, s, make_reader=VLMClient) -> dict:
     check = [CHECK_ALL]
     if second["pipeline"] == "pola2":
         check += [f"{p}: pembacaan kedua {json.dumps(value_at(b, p), ensure_ascii=False)}" if "(" not in p
-                  else f"{p}: jumlah baris berbeda" for p in sorted(diff_leaves(a, b))
-                  if "(" in p or value_at(a, p) != value_at(b, p)]  # 58.0 and 58 are the same weight
+                  else f"{p}: jumlah baris berbeda" for p in sorted(diff_leaves(a, b))]
     else:
         check.append("Pembacaan kedua gagal, jadi draf ini tidak punya pembanding.")
     for env, name in ((first, "Pola 1"), (second, "Pola 2")):
