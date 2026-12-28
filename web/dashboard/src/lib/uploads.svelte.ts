@@ -124,5 +124,4 @@ class Uploads {
 }
 
 export const uploads = new Uploads();
-live.listen((c) => uploads.changed(c));
-live.onReady = () => uploads.recheck();
+live.listen({ change: (c) => uploads.changed(c), ready: () => uploads.recheck() });

@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1 selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto, notifikasi, dan mengubah model dari UI belum dibuat |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1 dan notifikasi selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto dan mengubah model dari UI belum dibuat |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur

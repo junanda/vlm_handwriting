@@ -12,6 +12,7 @@ from ..domain.sampling import is_sampled, sample_below
 
 WORKER_ALIVE_S = 30
 DISK_LOW_PCT = 10
+STUCK_S = 15 * 60  # longer than the longest retry delay (RETRY_STEPS_S), during which waiting is normal
 
 
 async def overview(pool, channel, s: Settings, profiles: list[str] | None) -> dict:
@@ -48,7 +49,11 @@ async def system_health(pool, channel, s: Settings) -> dict:
     reachable = await asyncio.gather(*(asyncio.to_thread(health.model_server, u, s.vlm_api_key) for u in urls.values()))
     workers = await events.workers(pool, WORKER_ALIVE_S)
     disk = await asyncio.to_thread(health.disk_free, s.upload_dir)
+    queued, processing, idle_s = await pages.reading_activity(pool)
+    stuck = (queued > 0 and processing == 0 and idle_s > max(STUCK_S, 1.5 * max(s.retry_steps_s))
+             and in_window(parse_window(s.schedule_window), datetime.now().astimezone()))
     return {
+        "queue": {"ok": not stuck, "queued": queued, "idle_s": None if idle_s is None else round(idle_s)},
         "postgres": {"ok": await ok(pool.fetchval("SELECT 1"))},
         "rabbitmq": {"ok": await ok(broker.waiting(channel, s.queue_name))},
         "model_servers": [{"name": n, "url": safe_url(u), "ok": up} for (n, u), up in zip(urls.items(), reachable)],

@@ -53,8 +53,10 @@
 			missing = onlyChanged = false;
 			load();
 		});
-		return live.listen((c) => {
-			if (c.page_id === current) load();
+		return live.listen({
+			change: (c) => {
+				if (c.page_id === current) load();
+			}
 		});
 	});
 

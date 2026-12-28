@@ -18,7 +18,7 @@ from app.domain.sampling import is_sampled, sample_below
 from app.entrypoints import admin_routes
 from app.entrypoints.api import create_app
 from app.entrypoints.worker import Worker, run_page
-from app.services import pipeline, retention
+from app.services import monitor, pipeline, retention
 
 from .conftest import add_page, fake_envelope, jpeg_bytes
 from .test_pipeline import LOGBOOK, FakeClient
@@ -309,6 +309,33 @@ async def test_health_when_the_model_server_is_down(make_client, pool, settings)
     h = (await c.get("/v1/admin/health")).json()
     assert [(m["name"], m["ok"]) for m in h["model_servers"]] == [("vlm", False), ("ocr", False)]
     assert h["workers"] == {"ok": False, "items": []} and h["postgres"]["ok"]
+
+
+async def test_queue_that_stands_still_is_reported(pool, channel, settings, monkeypatch):
+    monkeypatch.setattr(health, "model_server", lambda *a, **k: True)
+    settings.upload_dir.mkdir(parents=True)
+
+    async def queue(s=settings):
+        return (await monitor.system_health(pool, channel, s))["queue"]
+
+    assert await queue() == {"ok": True, "queued": 0, "idle_s": None}
+    pid = await add_page(pool)
+    assert (await queue())["ok"]
+    await pool.execute("UPDATE pages SET created_at = now() - interval '20 minutes'")
+    assert await queue() == {"ok": False, "queued": 1, "idle_s": 1200}
+    now = datetime.now().astimezone()
+    closed = f"{(now + timedelta(hours=2)):%H:%M}-{(now + timedelta(hours=3)):%H:%M}"
+    assert (await queue(dataclasses.replace(settings, schedule_window=closed)))["ok"]  # waiting is planned
+    other = await add_page(pool)
+    await pages.claim(pool, other, False)
+    assert (await queue())["ok"]  # a slow page is being read
+    await pages.finish(pool, other, status="done", gate="green")
+    assert (await queue())["ok"]  # one finished a moment ago
+    await pool.execute("UPDATE pages SET started_at = now() - interval '1 hour', finished_at = now() - interval '1 hour' "
+                       "WHERE page_id = $1", other)
+    assert not (await queue())["ok"]
+    await pool.execute("DELETE FROM pages WHERE page_id = $1", pid)
+    assert (await queue())["ok"]  # nothing is waiting
 
 
 async def test_config_shows_no_secrets(make_client, pool, settings, monkeypatch):

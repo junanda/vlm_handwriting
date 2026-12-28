@@ -6,7 +6,9 @@
 	import { live } from '#lib/live.svelte.ts';
 	import Login from '#lib/Login.svelte';
 	import { session } from '#lib/session.svelte.ts';
+	import { system } from '#lib/system.svelte.ts';
 	import { clock, count } from '#lib/text.ts';
+	import Toast from '#lib/Toast.svelte';
 	import { uploads } from '#lib/uploads.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -82,6 +84,12 @@
 					{#if live.loadedAt}Angka terakhir dari pukul {clock(live.loadedAt)}.{/if}
 				</p>
 			{/if}
+			{#if system.problems.length}
+				<p class="notice bad">
+					Ada masalah: {system.problems.join(', ')}.
+					{#if page.route.id !== '/'}<a href={resolve('/')}>Lihat kesehatan sistem</a>{/if}
+				</p>
+			{/if}
 			{#if session.me.clock.synced === false}
 				<p class="notice">Jam server belum tersinkron ({session.me.clock.detail}). Waktu yang tercatat bisa tidak tepat.</p>
 			{/if}
@@ -89,6 +97,7 @@
 		</div>
 		{@render children()}
 	</main>
+	<Toast />
 {/if}
 
 <style>

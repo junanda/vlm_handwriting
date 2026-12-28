@@ -4,6 +4,15 @@ import type { Change, Overview } from './types';
 const REFRESH_MS = 1000;
 const RETRY_MS = [2000, 5000, 15000];
 
+interface Listener {
+	change?: (c: Change) => void;
+	/** The stream (re)started: changes since the last one were missed. */
+	ready?: () => void;
+	lost?: () => void;
+	/** New overview numbers; the total number of pages to check. */
+	loaded?: (todo: number) => void;
+}
+
 /** The event stream and the overview numbers that follow it. */
 class Live {
 	overview = $state.raw<Overview>();
@@ -15,9 +24,7 @@ class Live {
 		return t ? t.red + t.yellow + t.green : 0;
 	});
 
-	#listeners = new Set<(c: Change) => void>();
-	/** The stream (re)started: changes since the last one were missed. */
-	onReady: () => void = () => {};
+	#listeners = new Set<Listener>();
 
 	#source?: EventSource;
 	#retry?: ReturnType<typeof setTimeout>;
@@ -25,10 +32,10 @@ class Live {
 	#refresh?: ReturnType<typeof setTimeout>;
 	#run = 0; // raised by stop(), so answers for the previous user are dropped
 
-	/** Calls fn for every page change; returns the function that stops it. */
-	listen(fn: (c: Change) => void): () => void {
-		this.#listeners.add(fn);
-		return () => this.#listeners.delete(fn);
+	/** Returns the function that stops listening. */
+	listen(l: Listener): () => void {
+		this.#listeners.add(l);
+		return () => this.#listeners.delete(l);
 	}
 
 	start() {
@@ -55,15 +62,16 @@ class Live {
 			this.connected = true;
 			this.#failures = 0;
 			this.#soon();
-			this.onReady();
+			for (const l of this.#listeners) l.ready?.();
 		});
 		source.addEventListener('page', (e) => {
 			const change: Change = JSON.parse(e.data);
-			for (const fn of this.#listeners) fn(change);
+			for (const l of this.#listeners) l.change?.(change);
 			this.#soon();
 		});
 		source.onerror = () => {
 			this.connected = false;
+			for (const l of this.#listeners) l.lost?.();
 			// The browser reconnects a dropped stream itself, but gives up when it gets an HTTP error.
 			if (source.readyState !== EventSource.CLOSED) return;
 			this.#retry = setTimeout(
@@ -94,6 +102,7 @@ class Live {
 			this.overview = overview;
 			this.loadedAt = new Date();
 			this.error = '';
+			for (const l of this.#listeners) l.loaded?.(this.todo);
 		} catch (e) {
 			if (run === this.#run) this.error = (e as Error).message;
 		}

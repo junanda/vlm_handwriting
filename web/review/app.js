@@ -47,6 +47,8 @@ async function api(path, { method = "GET", body } = {}) {
 // Login
 
 function showLogin() {
+  stream?.close();
+  clearTimeout(streamTimer);
   $("#app").hidden = true;
   $("#login").hidden = false;
   $("#username").focus();
@@ -74,6 +76,7 @@ async function start() {
   const sel = $("#f-profile");
   sel.replaceChildren(new Option("Semua", ""), ...me.profiles.map((p) => new Option(short(p.project_name), p.name)));
   await loadQueue();
+  follow();
   const fromHash = location.hash.slice(1);
   if (fromHash) openPage(fromHash);
 }
@@ -99,6 +102,25 @@ $("#logout").addEventListener("click", async () => {
 
 // Queue
 
+// The queue follows changes as they happen. A dropped stream reconnects by itself and starts with `ready`.
+let stream, streamTimer, queueTimer;
+function follow() {
+  stream?.close();
+  clearTimeout(streamTimer);
+  stream = new EventSource("/v1/admin/stream");
+  const soon = () => {
+    queueTimer ??= setTimeout(async () => {
+      queueTimer = undefined;
+      await loadQueue().catch(() => {});
+    }, 1000);
+  };
+  stream.addEventListener("ready", soon);
+  stream.addEventListener("page", soon);
+  stream.onerror = () => {
+    if (stream.readyState === EventSource.CLOSED) streamTimer = setTimeout(follow, 15000);
+  };
+}
+
 async function loadQueue() {
   const q = new URLSearchParams({ queue: state.queue });
   if ($("#f-gate").value) q.set("gate", $("#f-gate").value);
@@ -106,14 +128,18 @@ async function loadQueue() {
   const data = await api(`/v1/review/pages?${q}`);
   state.items = data.items;
   const t = data.todo;
-  $("#n-todo").textContent = `(${t.red + t.yellow + t.green})`;
+  const n = t.red + t.yellow + t.green;
+  $("#n-todo").textContent = `(${n})`;
+  document.title = `${n ? `(${n}) ` : ""}Review hasil OCR`;
   renderQueue();
 }
 
 function renderQueue() {
+  const focused = $("#items").contains(document.activeElement) ? document.activeElement.dataset.id : null;
   $("#items").replaceChildren(...state.items.map((it) => {
     const b = document.createElement("button");
     b.type = "button";
+    b.dataset.id = it.page_id;
     if (it.page_id === state.current) b.setAttribute("aria-current", "true");
     const t = Object.assign(document.createElement("span"), { className: "t", textContent: short(state.profiles[it.profile] ?? it.profile) });
     if (it.priority === "high") t.append(Object.assign(document.createElement("span"), { className: "prio", textContent: "prioritas" }));
@@ -130,6 +156,7 @@ function renderQueue() {
     li.append(b);
     return li;
   }));
+  if (focused) $(`#items [data-id="${focused}"]`)?.focus({ preventScroll: true });
   $("#items-empty").hidden = state.items.length > 0;
 }
 
