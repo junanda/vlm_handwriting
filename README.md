@@ -371,6 +371,7 @@ web/review/           UI review validator, tanpa build step
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
+docs/                 PRD dashboard
 deploy/               unit systemd (API, worker, timer retensi), perintah ocr-admin, konfigurasi chrony, contoh env
 tests/                pytest
 dataset/              hanya contoh sintetis; lihat dataset/README.md
