@@ -13,7 +13,7 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   GET  /v1/profiles               project profiles the phone can pick
   /v1/tus                         resumable upload (tus 1.0.0), see app/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
-  /v1/review/...                  review API with session login, see app/review.py
+  /v1/review/...                  review API with session login, see app/review_routes.py
   GET  /app/                      capture PWA (web/capture)
   GET  /review/                   review UI for validators (web/review)
 """
@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import broker, clock, intake, review, store, tus
+from . import broker, clock, intake, review_routes, store, tus
 from .config import ROOT, Settings, get_settings
 from .jobs import in_window, next_window_start, parse_window, priority_of
 from .schema_registry import load_profiles
@@ -186,7 +186,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
 
     tus.add_routes(app, s, auth, db, mq)
 
-    review.add_routes(app, s, db)
+    review_routes.add_routes(app, s, db)
 
     # Static apps. They hold no data; the API calls carry the token or the session cookie.
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="capture")

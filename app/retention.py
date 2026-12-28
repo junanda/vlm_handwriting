@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import audit, store
 from .config import Settings, get_settings
-from .review import sample_below, sample_sql
+from .review_store import sample_below, sample_sql
 from .schema_registry import load_profiles
 from .tus import Uploads
 
