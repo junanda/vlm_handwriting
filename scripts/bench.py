@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.evaluation import aggregate, score_page  # noqa: E402
 from app.extractor import CallResult, VLMClient  # noqa: E402
-from app.pipeline import normalize  # noqa: E402
+from app.normalize import normalize  # noqa: E402
 from app.schema_registry import get_profile  # noqa: E402
 from app.validator import validate  # noqa: E402
 

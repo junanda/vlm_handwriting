@@ -32,6 +32,7 @@ from aio_pika.abc import AbstractIncomingMessage
 
 from . import audit, broker, clock, store
 from .config import Settings, get_settings
+from .connection import connect
 from .extractor import VLMClient
 from .jobs import in_window, parse_window, retry_delay_s
 from .pipeline import process_page
@@ -219,7 +220,7 @@ async def serve(s: Settings | None = None) -> None:
                     s.vlm_timeout_s, calls, s.page_timeout_s)
     while True:  # PostgreSQL or RabbitMQ may still be starting
         try:
-            pool = await store.connect(s.database_url)
+            pool = await connect(s.database_url)
             break
         except OSError as e:
             log.warning("PostgreSQL unreachable (%s); retrying in 5 s", e)

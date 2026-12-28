@@ -8,4 +8,4 @@ Type=oneshot
 User=ocr
 WorkingDirectory=/opt/ocr
 EnvironmentFile=/etc/ocr/ocr.env
-ExecStart=/opt/ocr/.venv/bin/python -m app.retention
+ExecStart=/opt/ocr/.venv/bin/python -m app.retention_cli

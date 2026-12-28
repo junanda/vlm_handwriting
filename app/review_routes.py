@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from . import audit, auth, review, review_store, store
 from .config import Settings
+from .sampling import sample_below
 from .schema_registry import load_profiles
 
 COOKIE = "ocr_review"
@@ -61,7 +62,7 @@ def _jpeg(path: Path) -> bytes:
 
 
 def add_routes(app: FastAPI, s: Settings, db) -> None:
-    below = review_store.sample_below(s.review_sample_pct)
+    below = sample_below(s.review_sample_pct)
 
     @app.exception_handler(review.ReviewError)
     async def refused(request: Request, exc: review.ReviewError):

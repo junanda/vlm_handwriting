@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field
 
 from . import broker, clock, intake, review_routes, store, tus
 from .config import ROOT, Settings, get_settings
+from .connection import connect
 from .jobs import in_window, next_window_start, parse_window, priority_of
 from .schema_registry import load_profiles
 
@@ -65,7 +66,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     async def lifespan(app: FastAPI):
         s.upload_dir.mkdir(parents=True, exist_ok=True)
         conn = None
-        app.state.pool = pool or await store.connect(s.database_url)
+        app.state.pool = pool or await connect(s.database_url)
         if channel is None:
             conn = await aio_pika.connect_robust(s.amqp_url)
             app.state.channel = await conn.channel(publisher_confirms=True)

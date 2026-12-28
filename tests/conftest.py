@@ -12,6 +12,7 @@ from PIL import Image
 from app import broker, store
 from app.api import create_app
 from app.config import get_settings
+from app.connection import connect
 
 DB_URL = os.getenv("TEST_DATABASE_URL", "postgresql://ocr:ocr@127.0.0.1:5433/ocr")
 AMQP_URL = os.getenv("TEST_AMQP_URL", "amqp://ocr:ocr@127.0.0.1:5673/")
@@ -43,7 +44,7 @@ async def pool():
     except (OSError, asyncpg.PostgresError) as e:
         pytest.skip(f"PostgreSQL not available ({e}); run: docker compose -p ocr up -d")
     await admin.execute(f"CREATE SCHEMA {schema}")
-    p = await store.connect(DB_URL, schema=schema)
+    p = await connect(DB_URL, schema=schema)
     yield p
     await p.close()
     await admin.execute(f"DROP SCHEMA {schema} CASCADE")

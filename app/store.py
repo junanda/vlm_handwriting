@@ -4,103 +4,15 @@ Status flow: queued -> processing -> done (gate green/yellow/red) | failed (gate
 The queue only carries page IDs; this table is the source of truth for what happened to a page.
 """
 
-import json
 from datetime import datetime, timedelta, timezone
 
-import asyncpg
+from . import audit
 
 QUEUED, PROCESSING, DONE, FAILED = "queued", "processing", "done", "failed"
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS pages (
-    page_id        uuid PRIMARY KEY,
-    profile        text NOT NULL,
-    priority       text NOT NULL,
-    sha256         text NOT NULL,
-    path           text NOT NULL,
-    status         text NOT NULL DEFAULT 'queued',
-    gate           text,
-    attempts       integer NOT NULL DEFAULT 0,
-    error_count    integer NOT NULL DEFAULT 0,
-    error          text,
-    review_reasons jsonb NOT NULL DEFAULT '[]',
-    latency_s      double precision,
-    result         jsonb,
-    created_at     timestamptz NOT NULL DEFAULT now(),
-    enqueued_at    timestamptz,
-    started_at     timestamptz,
-    finished_at    timestamptz,
-    UNIQUE (profile, sha256)
-);
--- Pages saved but never published (API crashed or broker down at upload time).
-CREATE INDEX IF NOT EXISTS pages_unpublished ON pages (created_at) WHERE enqueued_at IS NULL;
-
--- Human review. The model output in `result` is never changed; the corrected data goes to `reviewed`,
--- so the pair is training data later.
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS review_status text;   -- NULL, 'approved' or 'rephoto'
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS reviewed jsonb;
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS reviewed_by text;
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS review_note text;
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS review_version integer NOT NULL DEFAULT 0;  -- optimistic lock
--- Set by the retention job (app/retention.py) when the photo file is removed; the row stays.
-ALTER TABLE pages ADD COLUMN IF NOT EXISTS photo_deleted_at timestamptz;
-CREATE INDEX IF NOT EXISTS pages_review_todo ON pages (created_at) WHERE review_status IS NULL AND status IN ('done', 'failed');
-
-CREATE TABLE IF NOT EXISTS users (
-    username      text PRIMARY KEY,
-    password_hash text NOT NULL,
-    role          text NOT NULL DEFAULT 'reviewer',   -- 'reviewer' (own projects) or 'admin' (all)
-    projects      text[] NOT NULL DEFAULT '{}',       -- profile names a reviewer may open
-    active        boolean NOT NULL DEFAULT true,
-    created_at    timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash text PRIMARY KEY,
-    username   text NOT NULL REFERENCES users ON DELETE CASCADE,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    expires_at timestamptz NOT NULL
-);
-
--- Append-only: each row carries the hash of the previous one (app/audit.py), and a trigger blocks
--- UPDATE and DELETE.
-CREATE TABLE IF NOT EXISTS audit_log (
-    id        bigserial PRIMARY KEY,
-    at        timestamptz NOT NULL,
-    actor     text NOT NULL,
-    action    text NOT NULL,
-    page_id   uuid,
-    detail    jsonb NOT NULL DEFAULT '{}',
-    prev_hash text NOT NULL,
-    hash      text NOT NULL
-);
-CREATE INDEX IF NOT EXISTS audit_log_page ON audit_log (page_id, id);
-CREATE INDEX IF NOT EXISTS audit_log_actor ON audit_log (actor, action, at);
-CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'audit_log is append-only'; END $$;
-CREATE OR REPLACE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
-    FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
-"""
 
 PUBLIC_FIELDS = ("page_id", "profile", "priority", "status", "gate", "attempts", "error", "review_reasons",
                  "latency_s", "sha256", "created_at", "started_at", "finished_at", "review_status", "review_note",
                  "reviewed_at")
-
-
-async def _init_conn(conn: asyncpg.Connection) -> None:
-    await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
-
-
-async def connect(dsn: str, schema: str | None = None, min_size: int = 1, max_size: int = 5) -> asyncpg.Pool:
-    settings = {"search_path": schema} if schema else None
-    pool = await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size, init=_init_conn,
-                                     server_settings=settings)
-    async with pool.acquire() as conn, conn.transaction():
-        # API and worker start together; concurrent CREATE OR REPLACE FUNCTION would collide.
-        await conn.execute("SELECT pg_advisory_xact_lock(4711)")
-        await conn.execute(SCHEMA)
-    return pool
 
 
 def public_view(row) -> dict:
@@ -109,6 +21,11 @@ def public_view(row) -> dict:
         v = row[k]
         out[k] = v.isoformat(timespec="seconds") if isinstance(v, datetime) else str(v) if k == "page_id" else v
     return out
+
+
+def sample_sql(alias: str = "p", param: str = "$2") -> str:
+    """Green pages picked for the spot check: stable per page, about REVIEW_SAMPLE_PCT of them."""
+    return f"get_byte(decode(md5({alias}.page_id::text), 'hex'), 0) < {param}"
 
 
 async def insert_page(pool, *, page_id: str, profile: str, priority: str, sha256: str, path: str) -> tuple[str, bool]:
@@ -181,3 +98,21 @@ async def unpublished(pool, older_than: timedelta) -> list:
 async def count_by_status(pool) -> dict:
     rows = await pool.fetch("SELECT status, count(*) AS n FROM pages GROUP BY status")
     return {r["status"]: r["n"] for r in rows}
+
+
+async def decided_photos(pool, below: int) -> list:
+    """Pages that still have a photo and need no reviewer any more, oldest decision first."""
+    return await pool.fetch(
+        f"""SELECT p.page_id, p.profile, p.path, p.sha256, p.review_status, p.gate,
+                   COALESCE(p.reviewed_at, p.finished_at) AS decided_at
+            FROM pages p
+            WHERE p.photo_deleted_at IS NULL AND p.status IN ('done', 'failed')
+              AND (p.review_status IS NOT NULL
+                   OR (p.status = 'done' AND p.gate = 'green' AND NOT {sample_sql("p", "$1")}))
+            ORDER BY decided_at""", below)
+
+
+async def record_photo_deleted(pool, page_id, *, actor: str, detail: dict) -> None:
+    async with pool.acquire() as conn, conn.transaction():
+        await conn.execute("UPDATE pages SET photo_deleted_at = now() WHERE page_id = $1", page_id)
+        await audit.record(conn, actor, "photo_delete", page_id, detail)

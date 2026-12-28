@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from app import auth, retention, store, users
+from app import auth, retention_cli, store, users
 
 from .conftest import DB_URL
 from .test_retention import age, photo
@@ -66,13 +66,13 @@ async def test_retention_command(env, pool, settings, caplog):
     caplog.set_level(logging.INFO)
     pid = await done_page(pool, settings)
     await age(pool, pid, 31, "approved")
-    assert await retention.main(["--dry-run"]) == 0
+    assert await retention_cli.main(["--dry-run"]) == 0
     assert photo(settings, pid).exists() and "1 foto akan dihapus" in caplog.text
-    assert await retention.main([]) == 0
+    assert await retention_cli.main([]) == 0
     assert not photo(settings, pid).exists()
     assert (await store.get_page(pool, pid))["photo_deleted_at"] is not None
 
     outside = await done_page(pool, settings)
     await age(pool, outside, 31, "approved")
     await pool.execute("UPDATE pages SET path = '/etc/hosts' WHERE page_id = $1", outside)
-    assert await retention.main(["--dry-run"]) == 1
+    assert await retention_cli.main(["--dry-run"]) == 1

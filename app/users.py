@@ -16,8 +16,9 @@ import sys
 
 import asyncpg
 
-from . import audit, auth, store
+from . import audit, auth
 from .config import get_settings
+from .connection import connect
 from .schema_registry import load_profiles
 
 
@@ -47,7 +48,7 @@ async def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     s = get_settings()
-    pool = await store.connect(s.database_url)
+    pool = await connect(s.database_url)
     try:
         if args.cmd == "add":
             projects = [p for p in args.projects.split(",") if p]
@@ -64,12 +65,11 @@ async def main(argv: list[str] | None = None) -> int:
             await audit.record(pool, "cli", "user_passwd", detail={"user": args.name})
             print("password diganti; sesi lama ditutup")
         elif args.cmd == "disable":
-            await pool.execute("UPDATE users SET active = false WHERE username = $1", args.name)
-            await pool.execute("DELETE FROM sessions WHERE username = $1", args.name)
+            await auth.disable_user(pool, args.name)
             await audit.record(pool, "cli", "user_disable", detail={"user": args.name})
             print(f"akun {args.name} dinonaktifkan")
         elif args.cmd == "list":
-            for r in await pool.fetch("SELECT username, role, projects, active FROM users ORDER BY username"):
+            for r in await auth.list_users(pool):
                 print(f"{r['username']:<20} {r['role']:<9} {'aktif' if r['active'] else 'nonaktif':<9} "
                       f"{','.join(r['projects']) or '-'}")
         else:

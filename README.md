@@ -202,8 +202,8 @@ Halaman yang masih menunggu review (kuning, merah, gagal, sampel hijau) tetap me
 Tiap proyek bisa memakai aturan sendiri lewat `"photo_retention_days"` di file skemanya, misalnya `7` untuk catatan kesehatan. `null` berarti foto proyek itu disimpan terus (misalnya untuk data latih).
 
 ```bash
-uv run python -m app.retention --dry-run   # daftar foto yang akan dihapus
-uv run python -m app.retention             # hapus
+uv run python -m app.retention_cli --dry-run   # daftar foto yang akan dihapus
+uv run python -m app.retention_cli             # hapus
 ```
 
 Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
@@ -258,7 +258,7 @@ Tes logika murni jalan tanpa layanan apa pun. Tes worker dan API memakai Postgre
 4. Arahkan `VLM_BASE_URL` ke vLLM atau llama.cpp di server yang sama.
 5. Buat akun validator dengan `python -m app.users add` (lihat UI review).
 6. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
-7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention --dry-run`.
+7. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `python -m app.retention_cli --dry-run`.
 8. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
