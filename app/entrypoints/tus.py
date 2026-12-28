@@ -21,7 +21,6 @@ import base64
 import binascii
 import fcntl
 import hashlib
-import json
 import time
 import uuid
 from pathlib import Path
@@ -29,9 +28,11 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
 
-from . import intake, store
-from .config import Settings
-from .schema_registry import load_profiles
+from ..adapters.db import pages
+from ..adapters.schema_registry import load_profiles
+from ..adapters.uploads import Uploads
+from ..config import Settings
+from ..services import intake
 
 VERSION = "1.0.0"
 BASE = {"Tus-Resumable": VERSION, "Cache-Control": "no-store"}
@@ -55,50 +56,6 @@ def _sha256(path: Path) -> str:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
-
-
-class Uploads:
-    def __init__(self, s: Settings):
-        self.s = s
-        self.dir = s.upload_dir / ".tus"
-
-    def part(self, pid: str) -> Path:
-        return self.dir / f"{pid}.part"
-
-    def info_path(self, pid: str) -> Path:
-        return self.dir / f"{pid}.json"
-
-    def info(self, pid: str) -> dict | None:
-        try:
-            return json.loads(self.info_path(pid).read_text())
-        except FileNotFoundError:
-            return None
-
-    def save(self, pid: str, info: dict) -> None:
-        tmp = self.info_path(pid).with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(info))
-        tmp.replace(self.info_path(pid))
-
-    def offset(self, pid: str, info: dict) -> int:
-        if info.get("page_id"):
-            return info["length"]
-        try:
-            return self.part(pid).stat().st_size
-        except FileNotFoundError:
-            return 0
-
-    def remove(self, pid: str) -> None:
-        self.part(pid).unlink(missing_ok=True)
-        self.info_path(pid).unlink(missing_ok=True)
-
-    def expire(self) -> None:
-        cutoff = time.time() - self.s.tus_expire_h * 3600
-        for p in self.dir.glob("*.json"):
-            try:
-                if json.loads(p.read_text())["created"] < cutoff:
-                    self.remove(p.stem)
-            except (OSError, ValueError, KeyError):
-                continue
 
 
 def _headers(info: dict, offset: int) -> dict:
@@ -158,7 +115,7 @@ def add_routes(app: FastAPI, s: Settings, auth, db, mq) -> None:
                 raise HTTPException(409, "page_id ini sudah dipakai untuk file lain", headers=BASE)
             return Response(status_code=201, headers=_headers(info, up.offset(pid, info)) | location)
         info = {"length": length, "profile": meta["profile"], "created": time.time()}
-        if (rec := await store.get_page(pool, pid)) is not None:
+        if (rec := await pages.get_page(pool, pid)) is not None:
             # Sent earlier as a plain multipart upload.
             info |= {"page_id": str(rec["page_id"]), "duplicate": True}
         up.save(pid, info)
@@ -221,10 +178,9 @@ def add_routes(app: FastAPI, s: Settings, auth, db, mq) -> None:
         try:
             view, is_new = await intake.accept(s, pool, ch, part, page_id=pid,
                                                profile=load_profiles(s.schemas_dir)[info["profile"]], sha256=sha)
-        except HTTPException as e:
-            if e.status_code == 415:
-                up.remove(pid)  # the file will never become valid; the phone has to take a new photo
-            raise HTTPException(e.status_code, e.detail, headers=BASE) from None
+        except intake.UnsupportedImage as e:
+            up.remove(pid)  # the file will never become valid; the phone has to take a new photo
+            raise HTTPException(415, str(e), headers=BASE) from None
         part.unlink(missing_ok=True)
         info = info | {"page_id": view["page_id"], "duplicate": not is_new}
         up.save(pid, info)

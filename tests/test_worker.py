@@ -3,9 +3,10 @@ import dataclasses
 import time
 from datetime import datetime, timedelta
 
-import app.worker as worker_mod
-from app import broker, store
-from app.worker import Worker, run_page
+import app.entrypoints.worker as worker_mod
+from app.adapters import broker
+from app.adapters.db import pages
+from app.entrypoints.worker import Worker, run_page
 
 from .conftest import add_page, fake_envelope
 
@@ -19,12 +20,12 @@ async def wait_until(cond, timeout=20):
 
 
 async def all_finished(pool, ids):
-    rows = await store.get_pages(pool, ids)
+    rows = await pages.get_pages(pool, ids)
     return all(rows[i]["status"] in ("done", "failed") for i in ids)
 
 
 async def status_is(pool, pid, status):
-    return (await store.get_page(pool, pid))["status"] == status
+    return (await pages.get_page(pool, pid))["status"] == status
 
 
 def start(worker):
@@ -41,7 +42,7 @@ async def stop(worker, task):
 async def test_done_page_stores_gate_and_envelope(pool, settings):
     pid = await add_page(pool)
     out = await run_page(settings, pool, lambda *a: fake_envelope("yellow", reasons=["x: ragu"]), pid)
-    rec = await store.get_page(pool, pid)
+    rec = await pages.get_page(pool, pid)
     assert out.result == "yellow"
     assert rec["status"] == "done" and rec["gate"] == "yellow" and rec["attempts"] == 1
     assert rec["review_reasons"] == ["x: ragu"] and rec["result"]["quality"]["latency_s"] == 1.5
@@ -57,7 +58,7 @@ async def test_finished_page_is_not_run_twice(pool, settings):
 
 async def test_redelivery_takes_over_page_left_processing(pool, settings):
     pid = await add_page(pool)
-    await store.claim(pool, pid, False)  # a worker took it, then died
+    await pages.claim(pool, pid, False)  # a worker took it, then died
     assert (await run_page(settings, pool, lambda *a: fake_envelope(), pid)).result == "skipped"
     assert (await run_page(settings, pool, lambda *a: fake_envelope(), pid, redelivered=True)).result == "green"
 
@@ -69,7 +70,7 @@ async def test_page_error_retries_then_fails(pool, settings):
         raise OSError("cannot identify image file")
 
     results = [(await run_page(settings, pool, broken, pid)).result for _ in range(3)]
-    rec = await store.get_page(pool, pid)
+    rec = await pages.get_page(pool, pid)
     assert results == ["retry", "retry", "failed"]
     assert rec["status"] == "failed" and rec["gate"] == "red" and "cannot identify" in rec["error"]
 
@@ -79,21 +80,21 @@ async def test_runtime_down_does_not_use_up_tries(pool, settings):
     for _ in range(5):
         assert (await run_page(settings, pool, lambda *a: fake_envelope(retryable=True), pid)).result == "retry"
     assert (await run_page(settings, pool, lambda *a: fake_envelope(), pid)).result == "green"
-    assert (await store.get_page(pool, pid))["attempts"] == 6
+    assert (await pages.get_page(pool, pid))["attempts"] == 6
 
 
 async def test_runtime_down_too_long_fails(pool, settings):
     pid = await add_page(pool)
     s = dataclasses.replace(settings, runtime_wait_h=0)
     out = await run_page(s, pool, lambda *a: fake_envelope(retryable=True), pid)
-    assert out.result == "failed" and "tidak bisa dihubungi" in (await store.get_page(pool, pid))["error"]
+    assert out.result == "failed" and "tidak bisa dihubungi" in (await pages.get_page(pool, pid))["error"]
 
 
 async def test_slow_page_goes_to_review(pool, settings):
     pid = await add_page(pool)
     s = dataclasses.replace(settings, page_timeout_s=0.3)
     out = await run_page(s, pool, lambda *a: time.sleep(1) or fake_envelope(), pid)
-    rec = await store.get_page(pool, pid)
+    rec = await pages.get_page(pool, pid)
     assert out.result == "red" and rec["status"] == "done" and "batas waktu" in rec["error"]
 
 
@@ -159,7 +160,7 @@ async def test_retry_waits_in_delay_queue(pool, channel, settings, monkeypatch):
     assert await wait_until(lambda: all_finished(pool, [pid]))
     await stop(w, task)
     assert len(calls) == 2 and calls[1] - calls[0] >= 0.9  # waited in the 1 s TTL queue
-    assert (await store.get_page(pool, pid))["gate"] == "green"
+    assert (await pages.get_page(pool, pid))["gate"] == "green"
 
 
 async def test_unpublished_page_is_swept_into_queue(pool, channel, settings):
@@ -169,7 +170,7 @@ async def test_unpublished_page_is_swept_into_queue(pool, channel, settings):
     task = start(w)
     assert await wait_until(lambda: all_finished(pool, [pid]))
     await stop(w, task)
-    assert (await store.get_page(pool, pid))["enqueued_at"] is not None
+    assert (await pages.get_page(pool, pid))["enqueued_at"] is not None
 
 
 async def test_unacked_page_is_redelivered_after_worker_stops(pool, channel, settings):
@@ -183,7 +184,7 @@ async def test_unacked_page_is_redelivered_after_worker_stops(pool, channel, set
     t2 = start(w2)
     assert await wait_until(lambda: all_finished(pool, [pid]))
     await stop(w2, t2)
-    assert (await store.get_page(pool, pid))["gate"] == "green"
+    assert (await pages.get_page(pool, pid))["gate"] == "green"
 
 
 async def test_scheduled_mode_does_not_consume_outside_window(pool, channel, settings):

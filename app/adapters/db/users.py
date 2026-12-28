@@ -88,3 +88,12 @@ async def close_session(pool, token: str | None) -> None:
 
 def can_open(user, profile: str) -> bool:
     return user["role"] == "admin" or profile in user["projects"]
+
+
+async def disable_user(pool, username: str) -> None:
+    await pool.execute("UPDATE users SET active = false WHERE username = $1", username)
+    await pool.execute("DELETE FROM sessions WHERE username = $1", username)
+
+
+async def list_users(pool) -> list:
+    return await pool.fetch("SELECT username, role, projects, active FROM users ORDER BY username")

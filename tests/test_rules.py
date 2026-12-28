@@ -4,10 +4,10 @@ from datetime import datetime
 
 import pytest
 
-from app.broker import retry_step
-from app.extractor import looks_like_loop
-from app.jobs import in_window, next_window_start, parse_window, retry_delay_s
-from app.validator import Issue, review_gate
+from app.adapters.broker import retry_step
+from app.adapters.vlm import looks_like_loop
+from app.domain.jobs import in_window, next_window_start, parse_window, retry_delay_s
+from app.domain.validator import Issue, review_gate
 
 
 def test_schedule_window_across_midnight():

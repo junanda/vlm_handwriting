@@ -21,9 +21,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from app.confidence import word_confidences  # noqa: E402
+from app.adapters.vlm import VLMClient  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.extractor import VLMClient  # noqa: E402
+from app.domain.confidence import word_confidences  # noqa: E402
 from eval_kaggle_ocr import DEFAULT_DATA, HANDWRITTEN, MODELS, load_items, normalize, score  # noqa: E402
 
 # second opinion used for the disagreement signal (Pola 2 already runs both models)

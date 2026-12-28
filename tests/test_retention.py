@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app import audit, auth, retention, store
+from app.adapters.db import audit, pages, users
 from app.config import ROOT
+from app.services import retention
 
 from .test_review import PW, done_page, sampled, uuid_where
 
@@ -51,10 +52,10 @@ async def test_only_pages_that_no_longer_need_the_photo(pool, s):
     assert rep.deleted == 3 and rep.refused == 0
     for pid in (approved_old, rephoto_old, green_old):
         assert not photo(s, pid).exists()
-        assert (await store.get_page(pool, pid))["photo_deleted_at"] is not None
+        assert (await pages.get_page(pool, pid))["photo_deleted_at"] is not None
     for pid in (approved_new, sample_old, *waiting):
         assert photo(s, pid).exists()
-        assert (await store.get_page(pool, pid))["photo_deleted_at"] is None
+        assert (await pages.get_page(pool, pid))["photo_deleted_at"] is None
 
     entries = await pool.fetch("SELECT actor, page_id, detail FROM audit_log WHERE action = 'photo_delete'")
     reasons = {str(e["page_id"]): e["detail"]["reason"] for e in entries}
@@ -71,7 +72,7 @@ async def test_dry_run_deletes_nothing(pool, s):
     await age(pool, pid, 40, "approved")
     rep = await retention.run(pool, s, dry_run=True)
     assert rep.deleted == 1 and photo(s, pid).exists()
-    assert (await store.get_page(pool, pid))["photo_deleted_at"] is None
+    assert (await pages.get_page(pool, pid))["photo_deleted_at"] is None
     assert await pool.fetchval("SELECT count(*) FROM audit_log") == 0
 
 
@@ -112,7 +113,7 @@ async def test_file_outside_upload_dir_is_refused(pool, s, tmp_path):
     await age(pool, pid, 40, "approved")
     rep = await retention.run(pool, s)
     assert rep.refused == 1 and outside.exists()
-    assert (await store.get_page(pool, pid))["photo_deleted_at"] is None
+    assert (await pages.get_page(pool, pid))["photo_deleted_at"] is None
 
 
 async def test_missing_file_is_recorded_once(pool, s):
@@ -121,7 +122,7 @@ async def test_missing_file_is_recorded_once(pool, s):
     photo(s, pid).unlink()
     rep = await retention.run(pool, s)
     assert rep.already_gone == 1 and rep.deleted == 0
-    assert (await store.get_page(pool, pid))["photo_deleted_at"] is not None
+    assert (await pages.get_page(pool, pid))["photo_deleted_at"] is not None
     assert (await retention.run(pool, s)).already_gone == 0
 
 
@@ -137,7 +138,7 @@ async def test_old_temp_files_are_cleaned(pool, s):
 
 
 async def test_review_ui_says_the_photo_was_deleted(client, pool, s):
-    await auth.add_user(pool, "rina", PW, "reviewer", ["logbook_operasional"])
+    await users.add_user(pool, "rina", PW, "reviewer", ["logbook_operasional"])
     await client.post("/v1/review/login", json={"username": "rina", "password": PW})
     pid = await done_page(pool, s)
     await age(pool, pid, 40, "approved")
@@ -147,7 +148,7 @@ async def test_review_ui_says_the_photo_was_deleted(client, pool, s):
 
 
 def test_profile_value_is_checked():
-    from app.schema_registry import SchemaProfileError, _check_profile
+    from app.adapters.schema_registry import SchemaProfileError, _check_profile
     prof = json.loads((ROOT / "schemas/logbook_operasional.json").read_text())
     _check_profile("ok", prof | {"photo_retention_days": None})
     _check_profile("ok", prof | {"photo_retention_days": 14})

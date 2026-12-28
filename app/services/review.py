@@ -1,13 +1,13 @@
 """Review rules (brief D.3.6, D.4): who may open a page, what the reviewer edits, when a decision is
-accepted. No HTTP here: refusals are ReviewError subclasses, which review_routes.py maps to status codes.
+accepted. No HTTP here: refusals are ReviewError subclasses, which entrypoints/review_routes.py maps to status codes.
 """
 
 import re
 import uuid
 from datetime import timedelta
 
-from . import audit, auth, review_store, store
-from .validator import validate
+from ..adapters.db import audit, pages, reviews, users
+from ..domain.validator import validate
 
 LOGIN_FAILS_MAX, LOGIN_FAILS_WINDOW = 5, timedelta(minutes=15)
 DATA_KEYS = ("document_type", "page_number_detected", "header_context", "extracted_records")
@@ -51,7 +51,7 @@ def issues_of(rec) -> list[dict]:
     for reason in rec["review_reasons"] or []:
         path, sep, msg = reason.partition(": ")
         out.append({"path": _path(path), "message": msg} if sep else {"path": "(halaman)", "message": reason})
-    if rec["status"] == store.FAILED and rec["error"] and not out:
+    if rec["status"] == pages.FAILED and rec["error"] and not out:
         out.append({"path": "(proses)", "message": rec["error"]})
     return out
 
@@ -97,23 +97,23 @@ def check(data: dict, profile: dict) -> list[dict]:
 
 async def login(pool, username: str, password: str, session_h: float):
     """The user and a new session token."""
-    if await review_store.login_failures(pool, username, LOGIN_FAILS_WINDOW) >= LOGIN_FAILS_MAX:
+    if await reviews.login_failures(pool, username, LOGIN_FAILS_WINDOW) >= LOGIN_FAILS_MAX:
         raise TooManyLogins("terlalu banyak percobaan gagal; coba lagi 15 menit lagi")
-    user = await auth.authenticate(pool, username, password)
+    user = await users.authenticate(pool, username, password)
     if user is None:
         await audit.record(pool, username, "login_failed")
         raise BadCredentials("nama pengguna atau password salah")
-    token = await auth.open_session(pool, user["username"], session_h)
+    token = await users.open_session(pool, user["username"], session_h)
     await audit.record(pool, user["username"], "login")
     return user, token
 
 
 async def open_page(pool, user, page_id: str):
     try:
-        rec = await store.get_page(pool, str(uuid.UUID(page_id)))
+        rec = await pages.get_page(pool, str(uuid.UUID(page_id)))
     except ValueError:
         rec = None
-    if rec is None or not auth.can_open(user, rec["profile"]):
+    if rec is None or not users.can_open(user, rec["profile"]):
         raise PageNotFound("halaman tidak ditemukan")
     return rec
 
@@ -129,7 +129,7 @@ def visible_profiles(user, wanted: str | None) -> list[str] | None:
 async def decide(pool, user, rec, profile: dict, *, decision: str, data: dict | None, note: str | None,
                  version: int, accept_issues: bool) -> int:
     """Approve the corrected data or ask for a new photo. Returns the new review version."""
-    if rec["status"] not in (store.DONE, store.FAILED):
+    if rec["status"] not in (pages.DONE, pages.FAILED):
         raise DecisionConflict(f"halaman belum selesai diproses (status: {rec['status']})")
     note = (note or "").strip() or None
     detail: dict = {"version": version + 1}
@@ -148,11 +148,11 @@ async def decide(pool, user, rec, profile: dict, *, decision: str, data: dict | 
     elif note is None:
         raise InvalidDecision("tulis alasan foto ulang")
 
-    done = await review_store.save_decision(
+    done = await reviews.save_decision(
         pool, rec["page_id"], version=version, status="approved" if decision == "approve" else "rephoto",
         reviewed=reviewed, note=note, username=user["username"], action=decision, detail=detail)
     if done is None:
-        latest = await store.get_page(pool, str(rec["page_id"]))
+        latest = await pages.get_page(pool, str(rec["page_id"]))
         raise DecisionConflict({"message": f"halaman ini baru saja direview oleh {latest['reviewed_by']}; "
                                            "muat ulang untuk melihat versinya",
                                 "version": latest["review_version"]})

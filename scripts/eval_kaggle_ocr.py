@@ -27,8 +27,8 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import Levenshtein
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from app.adapters.vlm import VLMClient  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.extractor import VLMClient  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA = ROOT / "dataset/training/appen_indonesian_ocr/IMG_OCR_IND_CN"

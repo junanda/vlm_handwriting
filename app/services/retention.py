@@ -1,7 +1,7 @@
 """Photo retention job (brief §1.5, §3.2, C.2-R11 item 6). Run daily from a systemd timer.
 
-    uv run python -m app.retention --dry-run   list what would be deleted
-    uv run python -m app.retention             delete
+    uv run python -m app.entrypoints.retention_cli --dry-run   list what would be deleted
+    uv run python -m app.entrypoints.retention_cli             delete
 
 A photo is deleted when its page no longer needs it:
   - a reviewer approved it or asked for a new photo, and that was PHOTO_RETENTION_DAYS ago, or
@@ -13,20 +13,17 @@ The page row, the extracted data and the photo's sha256 stay. Every deletion is 
 Only files inside UPLOAD_DIR are ever removed.
 """
 
-import argparse
-import asyncio
 import logging
-import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import audit, store
-from .config import Settings, get_settings
-from .review_store import sample_below, sample_sql
-from .schema_registry import load_profiles
-from .tus import Uploads
+from ..adapters.db import pages
+from ..adapters.schema_registry import load_profiles
+from ..adapters.uploads import Uploads
+from ..config import Settings
+from ..domain.sampling import sample_below
 
 log = logging.getLogger("ocr.retention")
 ACTOR = "retention"
@@ -53,14 +50,7 @@ async def due(pool, s: Settings, now: datetime | None = None) -> list[dict]:
     """Pages whose photo can go, oldest first."""
     now = now or datetime.now(timezone.utc)
     profiles = load_profiles(s.schemas_dir)
-    rows = await pool.fetch(
-        f"""SELECT p.page_id, p.profile, p.path, p.sha256, p.review_status, p.gate,
-                   COALESCE(p.reviewed_at, p.finished_at) AS decided_at
-            FROM pages p
-            WHERE p.photo_deleted_at IS NULL AND p.status IN ('done', 'failed')
-              AND (p.review_status IS NOT NULL
-                   OR (p.status = 'done' AND p.gate = 'green' AND NOT {sample_sql("p", "$1")}))
-            ORDER BY decided_at""", sample_below(s.review_sample_pct))
+    rows = await pages.decided_photos(pool, sample_below(s.review_sample_pct))
     out = []
     for r in rows:
         days = days_for(profiles.get(r["profile"]), s.photo_retention_days)
@@ -100,10 +90,8 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
         except FileNotFoundError:
             # Deleted earlier but not recorded (crash between unlink and the update): record it now.
             rep.already_gone += 1
-        async with pool.acquire() as conn, conn.transaction():
-            await conn.execute("UPDATE pages SET photo_deleted_at = now() WHERE page_id = $1", page["page_id"])
-            await audit.record(conn, ACTOR, "photo_delete", page["page_id"], {
-                "reason": page["reason"], "retention_days": page["days"], "sha256": page["sha256"]})
+        await pages.record_photo_deleted(pool, page["page_id"], actor=ACTOR, detail={
+            "reason": page["reason"], "retention_days": page["days"], "sha256": page["sha256"]})
 
     if not dry_run:
         cutoff = time.time() - TMP_MAX_AGE_S
@@ -117,24 +105,3 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
         if (s.upload_dir / ".tus").is_dir():
             Uploads(s).expire()
     return rep
-
-
-async def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m app.retention")
-    ap.add_argument("--dry-run", action="store_true", help="tampilkan saja, jangan hapus")
-    args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    s = get_settings()
-    pool = await store.connect(s.database_url)
-    try:
-        rep = await run(pool, s, dry_run=args.dry_run)
-    finally:
-        await pool.close()
-    verb = "akan dihapus" if args.dry_run else "dihapus"
-    log.info("%d foto %s, %d sudah tidak ada, %d ditolak (di luar UPLOAD_DIR), %.1f MB dikosongkan, %d file sementara",
-             rep.deleted, verb, rep.already_gone, rep.refused, rep.freed_bytes / 1048576, rep.tmp_removed)
-    return 1 if rep.refused else 0
-
-
-if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))

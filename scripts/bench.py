@@ -23,11 +23,12 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.evaluation import aggregate, score_page  # noqa: E402
-from app.extractor import CallResult, VLMClient  # noqa: E402
-from app.pipeline import normalize  # noqa: E402
-from app.schema_registry import get_profile  # noqa: E402
-from app.validator import validate  # noqa: E402
+from app.adapters.schema_registry import get_profile  # noqa: E402
+from app.adapters.vlm import VLMClient  # noqa: E402
+from app.domain.evaluation import aggregate, score_page  # noqa: E402
+from app.domain.normalize import normalize  # noqa: E402
+from app.domain.reading import CallResult  # noqa: E402
+from app.domain.validator import validate  # noqa: E402
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".HEIC", ".JPG", ".JPEG", ".PNG")
 
@@ -105,7 +106,7 @@ def _row(name: str, size: int, it: dict, calls: list[CallResult], extra: dict | 
 
 
 def summarize(rows: list[dict]) -> str:
-    from app.evaluation import PageScore
+    from app.domain.evaluation import PageScore
 
     groups: dict[tuple, list[dict]] = {}
     for r in rows:

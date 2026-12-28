@@ -3,15 +3,7 @@
 from datetime import timedelta
 
 from . import audit
-
-
-def sample_sql(alias: str = "p", param: str = "$2") -> str:
-    """Green pages picked for the spot check: stable per page, about REVIEW_SAMPLE_PCT of them."""
-    return f"get_byte(decode(md5({alias}.page_id::text), 'hex'), 0) < {param}"
-
-
-def sample_below(pct: float) -> int:
-    return round(pct * 256 / 100)
+from .pages import sample_sql
 
 
 async def login_failures(pool, username: str, window: timedelta) -> int:

@@ -2,8 +2,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app import audit, clock, worker
-from app.clock import ClockStatus, parse_chrony
+from app.adapters import clock
+from app.adapters.clock import ClockStatus, parse_chrony
+from app.adapters.db import audit
+from app.entrypoints import worker
 
 NOW = 1_800_000_000.0
 
@@ -71,10 +73,10 @@ async def test_worker_logs_clock_changes_only(pool, settings):
 
 
 async def test_health_and_review_report_the_clock(client, pool, monkeypatch):
-    from app import auth
+    from app.adapters.db import users
     monkeypatch.setattr(clock, "check", lambda _max: ClockStatus(False, "chrony", detail="selisih +5.00 detik"))
     h = (await client.get("/healthz")).json()
     assert h["ok"] and h["clock"]["synced"] is False
-    await auth.add_user(pool, "rina", "kata-sandi-panjang")
+    await users.add_user(pool, "rina", "kata-sandi-panjang")
     await client.post("/v1/review/login", json={"username": "rina", "password": "kata-sandi-panjang"})
     assert (await client.get("/v1/review/me")).json()["clock"]["detail"] == "selisih +5.00 detik"
