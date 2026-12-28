@@ -170,8 +170,9 @@ class Worker:
         self.channel = await self.connection.channel(publisher_confirms=True)
         await self.channel.set_qos(prefetch_count=s.worker_max_jobs)
         self.queue = await broker.declare(self.channel, s.queue_name, s.retry_steps_s)
-        log.info("worker ready: queue=%s max_jobs=%d window=%s model=%s", s.queue_name, s.worker_max_jobs,
-                 s.schedule_window or "always", s.vlm_model)
+        log.info("worker ready: queue=%s max_jobs=%d window=%s pipeline=%s model=%s", s.queue_name,
+                 s.worker_max_jobs, s.schedule_window or "always", s.pipeline_mode,
+                 f"{s.ocr_model} + {s.vlm_model}" if s.pipeline_mode == "pola2" else s.vlm_model)
         last_sweep, last_clock = 0.0, -float("inf")
         loop = asyncio.get_running_loop()
         try:
@@ -208,9 +209,11 @@ class Worker:
 
 async def serve(s: Settings | None = None) -> None:
     s = s or get_settings()
-    if s.vlm_timeout_s * 2 > s.page_timeout_s:  # self-consistency profiles read a page twice
-        log.warning("VLM_TIMEOUT_S (%s) x 2 calls > PAGE_TIMEOUT_S (%s): a stuck call may overlap the next page",
-                    s.vlm_timeout_s, s.page_timeout_s)
+    # Self-consistency profiles make 2 model calls per page in Pola 1, 3 in Pola 2.
+    calls = 3 if s.pipeline_mode == "pola2" else 2
+    if s.vlm_timeout_s * calls > s.page_timeout_s:
+        log.warning("VLM_TIMEOUT_S (%s) x %d calls > PAGE_TIMEOUT_S (%s): a stuck call may overlap the next page",
+                    s.vlm_timeout_s, calls, s.page_timeout_s)
     while True:  # PostgreSQL or RabbitMQ may still be starting
         try:
             pool = await store.connect(s.database_url)

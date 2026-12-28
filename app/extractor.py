@@ -75,7 +75,7 @@ Tugas:
 Aturan:
 - Tulis ulang teks persis seperti di dokumen. Jangan meringkas, menerjemahkan, atau mengarang.
 - Kolom yang kosong atau hanya berisi tanda '-' -> null.
-- Tanggal -> YYYY-MM-DD. Jam -> HH:MM.
+- Tanggal -> YYYY-MM-DD. Tanggal ditulis hari/bulan/tahun: 6/12/2026 = 2026-12-06. Jam -> HH:MM.
 - Jika ada karakter yang tidak terbaca pasti, ganti karakter itu dengan '?' dan tambahkan nama kolomnya ke field_flags pada record tersebut.
 - Output HANYA JSON."""
 

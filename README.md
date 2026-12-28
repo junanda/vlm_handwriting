@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Belum; pipeline saat ini memakai Pola 1 (satu model) |
+| Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
 
@@ -221,6 +221,19 @@ Di Mac tidak ada chrony, jadi statusnya "tidak diketahui". Itu normal untuk peng
 
 Antrean bisa dipantau, dijeda, atau dikosongkan di management UI RabbitMQ: http://127.0.0.1:15673 (user `ocr`, password `ocr`, hanya untuk dev).
 
+### Pola 1 dan Pola 2
+
+- **Pola 1** (bawaan): Qwen3-VL-4B membaca foto dan langsung mengisi skema dalam satu panggilan. Profil `self_consistency` dibaca dua kali dengan resolusi berbeda, dan field yang berbeda disorot.
+- **Pola 2**: GLM-OCR menyalin teks halaman (`OCR_MODEL`, sisi terpanjang `OCR_MAX_SIDE` = 1280 px), lalu Qwen3-VL-4B memetakan teks itu ke skema tanpa melihat gambar, seperti yang diukur di Fase 0. Sinyal review:
+  - kata yang confidence OCR-nya di bawah `OCR_WORD_CONF` (0,7) menandai field yang memuat kata itu;
+  - profil `self_consistency` juga dibaca langsung oleh Qwen3-VL-4B dari gambar, dan field yang berbeda dari hasil Pola 2 disorot. Pembanding dari model lain ini, ditambah confidence OCR, menangkap ±85% kesalahan di uji Fase 0.
+  - Kalau tahap OCR gagal (output berulang atau kosong), halaman dibaca dengan Pola 1 dan peringatannya dicatat. Kalau server OCR mati, halaman dicoba ulang lewat antrean.
+  - Teks OCR disimpan di envelope (`ocr_text`) dan tampil di UI review.
+
+Pilih Pola 2 untuk semua proyek dengan `PIPELINE_MODE=pola2`, atau per proyek dengan `"pipeline": "pola2"` di file skemanya. Di Mac kedua model dilayani server mlx-vlm yang sama. Di server, jalankan dua proses vLLM dan arahkan `OCR_BASE_URL` ke proses GLM-OCR.
+
+Uji cepat tiga halaman smoke di Mac (bukan ukuran akurasi, hanya memastikan jalur berjalan): field benar Pola 1 = 11/11, 9/12, 15/15; Pola 2 = 11/11, 11/12, 15/15; waktu per halaman 18–44 detik untuk keduanya.
+
 Satu halaman tanpa antrean:
 
 ```python
@@ -257,6 +270,11 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `VLM_BASE_URL` | `http://127.0.0.1:8000/v1` | Server inferensi |
 | `VLM_MODEL` | `mlx-community/Qwen3-VL-4B-Instruct-4bit` | Nama model yang disajikan |
 | `IMG_MAX_SIDE` | `1600` | Sisi terpanjang gambar yang dikirim ke model |
+| `PIPELINE_MODE` | `pola1` | `pola1` atau `pola2`; profil bisa memilih sendiri dengan `"pipeline"` |
+| `OCR_BASE_URL` | sama dengan `VLM_BASE_URL` | Server model OCR untuk Pola 2 |
+| `OCR_MODEL` | `mlx-community/GLM-OCR-8bit` | Model OCR untuk Pola 2 |
+| `OCR_MAX_SIDE` | `1280` | Sisi terpanjang gambar untuk OCR |
+| `OCR_WORD_CONF` | `0.7` | Kata OCR di bawah nilai ini menandai field-nya ragu |
 | `DATABASE_URL` | `postgresql://ocr:ocr@127.0.0.1:5433/ocr` | PostgreSQL |
 | `AMQP_URL` | `amqp://ocr:ocr@127.0.0.1:5673/` | RabbitMQ |
 | `WORKER_MAX_JOBS` | `1` | Halaman diproses sekaligus; GPU 2–4, CPU atau Mac 1 |
@@ -288,7 +306,8 @@ app/
   schema_registry.py  memuat schemas/*.json
   extractor.py        klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
   validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
-  pipeline.py         satu halaman: ekstraksi, normalisasi, validasi, envelope v2
+  pipeline.py         satu halaman: Pola 1 atau Pola 2, normalisasi, validasi, envelope v2
+  confidence.py       confidence per kata dari logprob token
   store.py            tabel pages di PostgreSQL
   broker.py           topologi RabbitMQ dan publish
   jobs.py             prioritas, jendela jadwal, backoff

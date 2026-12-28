@@ -3,8 +3,10 @@
 import hashlib
 import json
 import re
+from dataclasses import replace
 from datetime import date, datetime, timezone
 
+from .confidence import word_confidences
 from .config import Settings, get_settings
 from .extractor import CallResult, VLMClient
 from .schema_registry import get_profile
@@ -77,7 +79,8 @@ def sha256_file(path: str) -> str:
 
 
 def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallResult], model: str,
-                   extra_issues: list[Issue] | None = None) -> dict:
+                   extra_issues: list[Issue] | None = None, pipeline: str = "pola1",
+                   ocr_text: str | None = None) -> dict:
     primary = calls[0] if calls else None
     mean_prob = primary.mean_token_prob if primary else None
     report = validate(data, profile, mean_prob)
@@ -90,6 +93,7 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
         "project_id": profile["project_id"],
         "schema_version": profile["schema_version"],
         "model": model,
+        "pipeline": pipeline,
         "processed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source_image_sha256": sha256_file(image_path),
         "document_metadata": {
@@ -101,6 +105,7 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
         },
         "header_context": data.get("header_context"),
         "extracted_records": data.get("extracted_records"),
+        **({"ocr_text": ocr_text} if ocr_text is not None else {}),
         "quality": {
             "mean_token_prob": round(mean_prob, 4) if mean_prob is not None else None,
             "min_token_prob": round(primary.min_token_prob, 4) if primary and primary.min_token_prob is not None else None,
@@ -114,14 +119,23 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
 
 
 def process_page(image_path: str, profile_name: str, settings: Settings | None = None) -> dict:
-    """Pola 1 (end-to-end VLM). Runs a second pass at a lower resolution when the profile
-    asks for self-consistency (e.g. health records) and flags fields that disagree."""
     s = settings or get_settings()
     profile = get_profile(profile_name)
+    mode = profile.get("pipeline") or s.pipeline_mode
+    if mode == "pola2":
+        return pola2(image_path, profile, s)
+    if mode != "pola1":
+        raise ValueError(f"PIPELINE_MODE harus pola1 atau pola2, bukan {mode!r}")
+    return pola1(image_path, profile, s)
+
+
+def pola1(image_path: str, profile: dict, s: Settings, extra: list[Issue] | None = None) -> dict:
+    """End-to-end VLM. Runs a second pass at a lower resolution when the profile asks for
+    self-consistency (e.g. health records) and flags fields that disagree."""
     client = VLMClient(s)
     first = client.extract_vlm(image_path, profile)
     data = normalize(first.data, profile)
-    calls, extra = [first], []
+    calls, extra = [first], list(extra or [])
     if profile.get("self_consistency") and first.data is not None:
         second = client.extract_vlm(image_path, profile, max_side=int(s.img_max_side * 0.8))
         calls.append(second)
@@ -129,3 +143,63 @@ def process_page(image_path: str, profile_name: str, settings: Settings | None =
             for path in diff_leaves(data, normalize(second.data, profile)):
                 extra.append(Issue(path, "hasil dua kali pembacaan berbeda", kind="doubt"))
     return build_envelope(image_path, profile, data, calls, s.vlm_model, extra)
+
+
+def doubtful_words(data: dict, words: list[tuple[str, float]], threshold: float) -> list[Issue]:
+    """One doubt per field whose text contains an OCR word read with low confidence."""
+    low: dict[str, float] = {}
+    for w, p in words:
+        if p < threshold and (len(w) > 1 or w.isdigit()):
+            low[w] = min(p, low.get(w, 1.0))
+    if not low:
+        return []
+    issues = []
+    for path, text in _string_leaves(data):
+        value = text.strip().lower()
+        # Short words ("12", "ok") appear inside many values, dates included: only match them whole.
+        found = sorted({w for w in re.findall(r"[^\W_]+", value) if w in low and (len(w) > 2 or w == value)})
+        if found:
+            listed = ", ".join(f"'{w}' ({low[w]:.2f})" for w in found)
+            issues.append(Issue(path, f"OCR ragu membaca {listed}", kind="doubt"))
+    return issues
+
+
+def _string_leaves(node, prefix=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k != "field_flags":
+                yield from _string_leaves(v, f"{prefix}.{k}" if prefix else k)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _string_leaves(v, f"{prefix}[{i}]")
+    elif node is not None and not isinstance(node, bool):
+        yield prefix, str(node)
+
+
+def pola2(image_path: str, profile: dict, s: Settings) -> dict:
+    """Two stages: OCR_MODEL transcribes the page, VLM_MODEL maps the text to the schema (text only, as
+    measured in Fase 0). Review signals: OCR words under OCR_WORD_CONF, and for self-consistency
+    profiles a direct VLM reading of the image compared field by field (a second model, not a rerun)."""
+    ocr = VLMClient(replace(s, vlm_base_url=s.ocr_base_url)).ocr_text(
+        image_path, s.ocr_model, max_side=s.ocr_max_side, prompt=s.ocr_prompt)
+    if ocr.error or not ocr.content.strip():
+        if ocr.transient:
+            # The OCR server is down: let the queue retry the page instead of reading it another way.
+            return build_envelope(image_path, profile, {}, [ocr], s.ocr_model, pipeline="pola2")
+        why = ocr.error or "OCR tidak menghasilkan teks"
+        note = Issue("(proses)", f"tahap OCR gagal ({why}); halaman dibaca dengan Pola 1", severity="warning")
+        return pola1(image_path, profile, s, extra=[note])
+
+    client = VLMClient(s)
+    mapped = client.map_text(ocr.content, profile, s.vlm_model)
+    data = normalize(mapped.data, profile)
+    calls = [ocr, mapped]
+    extra = doubtful_words(data, word_confidences(ocr.content, ocr.token_logprobs), s.ocr_word_conf)
+    if profile.get("self_consistency") and mapped.data is not None:
+        direct = client.extract_vlm(image_path, profile)
+        calls.append(direct)
+        if direct.data is not None:
+            for path in diff_leaves(data, normalize(direct.data, profile)):
+                extra.append(Issue(path, "OCR dan pembacaan langsung berbeda", kind="doubt"))
+    return build_envelope(image_path, profile, data, calls, f"{s.ocr_model} + {s.vlm_model}", extra,
+                          pipeline="pola2", ocr_text=ocr.content)

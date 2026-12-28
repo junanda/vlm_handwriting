@@ -31,6 +31,16 @@ class Settings:
     vlm_json_schema: bool = field(default_factory=lambda: _bool("VLM_JSON_SCHEMA", "1"))
     vlm_logprobs: bool = field(default_factory=lambda: _bool("VLM_LOGPROBS", "1"))
     img_max_side: int = field(default_factory=lambda: int(os.getenv("IMG_MAX_SIDE", "1600")))
+    # "pola1": one VLM call, image -> schema. "pola2": an OCR model reads the page, VLM_MODEL maps the
+    # text to the schema. A profile can choose with "pipeline".
+    pipeline_mode: str = field(default_factory=lambda: os.getenv("PIPELINE_MODE", "pola1"))
+    # Pola 2 OCR stage. A separate server in production (two vLLM processes); the same mlx-vlm server on a Mac.
+    ocr_base_url: str = field(default_factory=lambda: os.getenv("OCR_BASE_URL") or os.getenv("VLM_BASE_URL", "http://127.0.0.1:8000/v1"))
+    ocr_model: str = field(default_factory=lambda: os.getenv("OCR_MODEL", "mlx-community/GLM-OCR-8bit"))
+    ocr_max_side: int = field(default_factory=lambda: int(os.getenv("OCR_MAX_SIDE", "1280")))
+    ocr_prompt: str = field(default_factory=lambda: os.getenv("OCR_PROMPT", "Text Recognition:"))
+    # OCR words below this confidence mark the fields that contain them as doubtful (Fase 0: 0.7).
+    ocr_word_conf: float = field(default_factory=lambda: float(os.getenv("OCR_WORD_CONF", "0.7")))
     schemas_dir: Path = field(default_factory=lambda: Path(os.getenv("SCHEMAS_DIR", ROOT / "schemas")))
 
     # Upload, queue and worker (brief D.4a). Defaults match docker-compose.yml for development.
