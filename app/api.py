@@ -132,6 +132,8 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
                     out.write(chunk)
             view, is_new = await intake.accept(s, pool, ch, tmp, page_id=pid, profile=profiles[profile],
                                                sha256=h.hexdigest())
+        except intake.UnsupportedImage as e:
+            raise HTTPException(415, str(e)) from None
         finally:
             tmp.unlink(missing_ok=True)
         return JSONResponse(view | {"duplicate": not is_new}, status_code=202 if is_new else 200)

@@ -4,7 +4,6 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import HTTPException
 from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
@@ -17,15 +16,19 @@ ALLOWED_FORMATS = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic", "WEBP": "webp"}
 log = logging.getLogger("ocr.intake")
 
 
+class UnsupportedImage(Exception):
+    """The file is not a photo we can read; sending it again will not help. str() is the message to show."""
+
+
 def image_format(path: Path) -> str:
     try:
         with Image.open(path) as img:
             fmt = img.format
             img.verify()
     except (UnidentifiedImageError, OSError, SyntaxError):
-        raise HTTPException(415, "file bukan gambar yang bisa dibaca") from None
+        raise UnsupportedImage("file bukan gambar yang bisa dibaca") from None
     if fmt not in ALLOWED_FORMATS:
-        raise HTTPException(415, f"format {fmt} tidak didukung; pakai JPEG, PNG, HEIC, atau WEBP")
+        raise UnsupportedImage(f"format {fmt} tidak didukung; pakai JPEG, PNG, HEIC, atau WEBP")
     return fmt
 
 

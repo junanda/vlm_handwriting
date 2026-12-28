@@ -314,6 +314,7 @@ app/
   worker.py           worker antrean
   api.py              API upload dan status
   tus.py              upload resumable (protokol tus 1.0.0)
+  uploads.py          berkas upload tus yang belum selesai
   intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
   review_routes.py    API review (HTTP): login, antrean, detail halaman, keputusan
   review.py           aturan review: hak akses, cek koreksi, syarat keputusan; tanpa HTTP
