@@ -120,18 +120,20 @@ async def in_progress(pool, profiles: list[str] | None = None) -> list[dict]:
 
 
 async def search(pool, *, profiles: list[str] | None, status: str | None, gate: str | None, review: str | None,
-                 since: datetime | None, until: datetime | None, limit: int, offset: int) -> tuple[list[dict], int]:
+                 since: datetime | None, until: datetime | None, limit: int, offset: int,
+                 page_ids: list | None = None) -> tuple[list[dict], int]:
     """Pages of the given projects (None: all), newest first, and how many match in total.
     review: 'none' for pages nobody has decided on, or a review_status."""
     where = """($1::text[] IS NULL OR profile = ANY($1)) AND ($2::text IS NULL OR status = $2)
                AND ($3::text IS NULL OR gate = $3) AND ($4::text IS NULL OR COALESCE(review_status, 'none') = $4)
-               AND ($5::timestamptz IS NULL OR created_at >= $5) AND ($6::timestamptz IS NULL OR created_at < $6)"""
-    args = (profiles, status, gate, review, since, until)
+               AND ($5::timestamptz IS NULL OR created_at >= $5) AND ($6::timestamptz IS NULL OR created_at < $6)
+               AND ($7::uuid[] IS NULL OR page_id = ANY($7))"""
+    args = (profiles, status, gate, review, since, until, page_ids)
     rows = await pool.fetch(
         f"""SELECT page_id, profile, priority, status, gate, attempts, latency_s, created_at, started_at, finished_at,
                    review_status, reviewed_by, reviewed_at, photo_deleted_at,
                    jsonb_array_length(review_reasons) AS n_issues
-            FROM pages WHERE {where} ORDER BY created_at DESC, page_id LIMIT $7 OFFSET $8""", *args, limit, offset)
+            FROM pages WHERE {where} ORDER BY created_at DESC, page_id LIMIT $8 OFFSET $9""", *args, limit, offset)
     total = await pool.fetchval(f"SELECT count(*) FROM pages WHERE {where}", *args)
     return [{k: v.isoformat(timespec="seconds") if isinstance(v, datetime) else str(v) if k == "page_id" else v
              for k, v in r.items()} for r in rows], total

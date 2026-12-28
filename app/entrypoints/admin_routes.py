@@ -1,7 +1,8 @@
 """Dashboard API (docs/prd-dashboard.md). Uses the review login; reviewers only see their own projects.
 
     POST /v1/admin/pages              multipart: file, profile. Needs the header X-Requested-With: dashboard
-    GET  /v1/admin/pages              ?profile=&status=&gate=&review=none|approved|rephoto&since=&until=&limit=&offset=
+    GET  /v1/admin/pages              ?profile=&status=&gate=&review=none|approved|rephoto&since=&until=&page_id=
+                                      &limit=&offset=
     GET  /v1/admin/pages/{id}/events  timeline of one page
     GET  /v1/admin/overview           counts, pages in progress, queue
     GET  /v1/admin/stream             Server-Sent Events: page changes
@@ -66,10 +67,12 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                          gate: Literal["green", "yellow", "red"] | None = None,
                          review_status: Annotated[Literal["none", "approved", "rephoto"] | None, Query(alias="review")] = None,
                          since: AwareDatetime | None = None, until: AwareDatetime | None = None,
+                         page_id: Annotated[list[uuid.UUID] | None, Query(max_length=200)] = None,
                          limit: Annotated[int, Query(ge=1, le=200)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
                          user=Depends(current_user), pool=Depends(db)):
         items, total = await pages.search(pool, profiles=review.visible_profiles(user, profile), status=status, gate=gate,
-                                          review=review_status, since=since, until=until, limit=limit, offset=offset)
+                                          review=review_status, since=since, until=until, limit=limit, offset=offset,
+                                          page_ids=page_id)
         return {"items": items, "total": total}
 
     @app.get("/v1/admin/pages/{page_id}/events")

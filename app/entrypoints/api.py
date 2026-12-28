@@ -17,6 +17,7 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   /v1/admin/...                   dashboard API, see app/entrypoints/admin_routes.py
   GET  /app/                      capture PWA (web/capture)
   GET  /review/                   review UI for validators (web/review)
+  GET  /admin/                    dashboard (web/dashboard)
 """
 
 import asyncio
@@ -40,10 +41,11 @@ from ..adapters.db.connection import connect
 from ..adapters.schema_registry import load_profiles
 from ..config import ROOT, Settings, get_settings
 from ..domain.jobs import in_window, next_window_start, parse_window, priority_of
-from . import admin_routes, review_routes, tus, upload
+from . import admin_routes, dashboard, review_routes, tus, upload
 
 WEB_DIR = ROOT / "web" / "capture"
 REVIEW_DIR = ROOT / "web" / "review"
+DASHBOARD_DIR = ROOT / "web" / "dashboard" / "build"
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 log = logging.getLogger("ocr.api")
 
@@ -181,6 +183,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     # Static apps. They hold no data; the API calls carry the token or the session cookie.
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="capture")
     app.mount("/review", StaticFiles(directory=REVIEW_DIR, html=True), name="review")
+    dashboard.mount(app, DASHBOARD_DIR)
 
     @app.get("/", include_in_schema=False)
     async def root():

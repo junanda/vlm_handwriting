@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Backend selesai (`/v1/admin`); antarmuka SvelteKit belum dibuat |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Login, Ringkasan, dan Unggah selesai, diuji di Chrome; menu Data, Proses, dan Model belum dibuat |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
@@ -209,6 +209,27 @@ uv run python -m app.entrypoints.retention_cli             # hapus
 
 Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
 
+### Dashboard
+
+Dashboard ada di `/admin/`, memakai akun yang sama dengan UI review. Isinya saat ini:
+
+- **Ringkasan**: halaman yang perlu dicek, yang sedang dibaca, dan jumlah per status. Admin juga melihat kesehatan sistem. Angka berubah sendiri tanpa memuat ulang.
+- **Unggah**: pilih jenis buku, lalu seret atau pilih banyak foto. Tiap berkas punya kemajuan dan status sendiri, dan yang gagal karena jaringan bisa diulang satu per satu.
+- **Tinjau**: membuka UI review.
+
+Kodenya di `web/dashboard/` (SvelteKit). Node.js 24 hanya dibutuhkan untuk build, tidak di server:
+
+```bash
+cd web/dashboard
+npm ci
+npm run build      # hasilnya di web/dashboard/build, disajikan API setelah dijalankan ulang
+npm run dev        # untuk pengembangan: http://localhost:5173/admin/, API tetap di port 8100
+npm run check      # cek tipe
+npm test           # build, lalu uji di Chrome dengan API, PostgreSQL, dan RabbitMQ sungguhan
+```
+
+Tanpa build, API tetap berjalan dan `/admin/` menampilkan pesan bahwa dashboard belum dipasang.
+
 ### API dashboard
 
 Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya sendiri.
@@ -313,7 +334,14 @@ Library Python didaftar di `pyproject.toml`, dan versi pastinya dikunci di `uv.l
    Perintah lain: `users passwd NAMA`, `users disable NAMA`, dan `users verify-audit`. Jangan jalankan `python -m app.entrypoints.users_cli` langsung di server, karena perintah itu tidak membaca `ocr.env`.
 7. Pasang chrony: `sudo apt install chrony`, salin `deploy/chrony/ocr.conf` ke `/etc/chrony/conf.d/`, beri komentar pada baris `makestep` bawaan di `/etc/chrony/chrony.conf`, lalu `sudo systemctl restart chrony`. Cek dengan `chronyc tracking`.
 8. Pasang `deploy/systemd/ocr-retention.service` dan `ocr-retention.timer`, lalu `systemctl enable --now ocr-retention.timer`. Cek dulu dengan `sudo ocr-admin retention --dry-run`.
-9. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
+9. Pasang dashboard. Hasil build tidak disimpan di git, jadi build di komputer pengembang lalu salin ke server. Ulangi setiap kali `web/dashboard/` berubah:
+
+   ```bash
+   (cd web/dashboard && npm ci && npm run build)
+   rsync -a --delete web/dashboard/build/ SERVER:/tmp/ocr-dashboard/
+   ssh -t SERVER 'sudo rsync -a --delete --chown=ocr:ocr /tmp/ocr-dashboard/ /opt/ocr/web/dashboard/build/ && sudo systemctl restart ocr-api'
+   ```
+10. Pasang reverse proxy dengan TLS di depan API, misalnya Caddy: `ocr.example.id { reverse_proxy 127.0.0.1:8100 }`. Proxy harus meneruskan metode `PATCH`, `HEAD`, `DELETE`, dan `OPTIONS` (dipakai tus) dan header `Upload-*`, `Tus-*`, `X-Page-*`. Jalankan API dengan satu proses per server, atau pastikan semua proses berbagi `UPLOAD_DIR` yang sama.
 
 ## Konfigurasi
 
@@ -389,11 +417,13 @@ app/
     admin_routes.py     API dashboard
     session.py          sesi login untuk API review dan dashboard
     upload.py           menerima satu foto multipart
+    dashboard.py        menyajikan hasil build dashboard
     worker.py           worker antrean
     users_cli.py        CLI akun dan cek audit log
     retention_cli.py    CLI job retensi
 web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator, tanpa build step
+web/dashboard/        dashboard admin dan validator (SvelteKit), dengan uji Playwright
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
