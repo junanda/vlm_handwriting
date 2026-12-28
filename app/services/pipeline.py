@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from ..adapters.schema_registry import get_profile
 from ..config import Settings, get_settings
 from ..domain.confidence import word_confidences
+from ..domain.events import ERROR, INFO, Note, kind_of, no_note
 from ..domain.normalize import normalize
 from ..domain.reading import CallResult, PageReader
 from ..domain.validator import Issue, diff_leaves, review_gate, validate
@@ -65,28 +66,34 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
     }
 
 
-def process_page(image_path: str, profile_name: str, settings: Settings | None = None, *,
+def _noted(note: Note, stage: str, call: CallResult) -> CallResult:
+    note(stage, call.latency_s, ERROR if call.error else INFO, kind_of(call.error))
+    return call
+
+
+def process_page(image_path: str, profile_name: str, settings: Settings | None = None, note: Note = no_note, *,
                  make_reader: MakeReader) -> dict:
+    """note(stage, duration_s, level, message) is called after each step, from the calling thread."""
     s = settings or get_settings()
     profile = get_profile(profile_name)
     mode = profile.get("pipeline") or s.pipeline_mode
     if mode == "pola2":
-        return pola2(image_path, profile, s, make_reader)
+        return pola2(image_path, profile, s, make_reader, note)
     if mode != "pola1":
         raise ValueError(f"PIPELINE_MODE harus pola1 atau pola2, bukan {mode!r}")
-    return pola1(image_path, profile, s, make_reader)
+    return pola1(image_path, profile, s, make_reader, note=note)
 
 
 def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
-          extra: list[Issue] | None = None) -> dict:
+          extra: list[Issue] | None = None, note: Note = no_note) -> dict:
     """End-to-end VLM. Runs a second pass at a lower resolution when the profile asks for
     self-consistency (e.g. health records) and flags fields that disagree."""
     client = make_reader(s)
-    first = client.extract_vlm(image_path, profile)
+    first = _noted(note, "read", client.extract_vlm(image_path, profile))
     data = normalize(first.data, profile)
     calls, extra = [first], list(extra or [])
     if profile.get("self_consistency") and first.data is not None:
-        second = client.extract_vlm(image_path, profile, max_side=int(s.img_max_side * 0.8))
+        second = _noted(note, "compare", client.extract_vlm(image_path, profile, max_side=int(s.img_max_side * 0.8)))
         calls.append(second)
         if second.data is not None:
             for path in diff_leaves(data, normalize(second.data, profile)):
@@ -125,27 +132,27 @@ def _string_leaves(node, prefix=""):
         yield prefix, str(node)
 
 
-def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader) -> dict:
+def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, note: Note = no_note) -> dict:
     """Two stages: OCR_MODEL transcribes the page, VLM_MODEL maps the text to the schema (text only, as
     measured in Fase 0). Review signals: OCR words under OCR_WORD_CONF, and for self-consistency
     profiles a direct VLM reading of the image compared field by field (a second model, not a rerun)."""
-    ocr = make_reader(replace(s, vlm_base_url=s.ocr_base_url)).ocr_text(
-        image_path, s.ocr_model, max_side=s.ocr_max_side, prompt=s.ocr_prompt)
+    ocr = _noted(note, "ocr", make_reader(replace(s, vlm_base_url=s.ocr_base_url)).ocr_text(
+        image_path, s.ocr_model, max_side=s.ocr_max_side, prompt=s.ocr_prompt))
     if ocr.error or not ocr.content.strip():
         if ocr.transient:
             # The OCR server is down: let the queue retry the page instead of reading it another way.
             return build_envelope(image_path, profile, {}, [ocr], s.ocr_model, pipeline="pola2")
         why = ocr.error or "OCR tidak menghasilkan teks"
-        note = Issue("(proses)", f"tahap OCR gagal ({why}); halaman dibaca dengan Pola 1", severity="warning")
-        return pola1(image_path, profile, s, make_reader, extra=[note])
+        fallback = Issue("(proses)", f"tahap OCR gagal ({why}); halaman dibaca dengan Pola 1", severity="warning")
+        return pola1(image_path, profile, s, make_reader, extra=[fallback], note=note)
 
     client = make_reader(s)
-    mapped = client.map_text(ocr.content, profile, s.vlm_model)
+    mapped = _noted(note, "map", client.map_text(ocr.content, profile, s.vlm_model))
     data = normalize(mapped.data, profile)
     calls = [ocr, mapped]
     extra = doubtful_words(data, word_confidences(ocr.content, ocr.token_logprobs), s.ocr_word_conf)
     if profile.get("self_consistency") and mapped.data is not None:
-        direct = client.extract_vlm(image_path, profile)
+        direct = _noted(note, "compare", client.extract_vlm(image_path, profile))
         calls.append(direct)
         if direct.data is not None:
             for path in diff_leaves(data, normalize(direct.data, profile)):

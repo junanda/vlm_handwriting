@@ -8,8 +8,9 @@ from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from ..adapters import broker
-from ..adapters.db import pages
+from ..adapters.db import events, pages
 from ..config import Settings
+from ..domain.events import WARNING
 from ..domain.jobs import priority_of
 
 register_heif_opener()
@@ -50,10 +51,15 @@ async def accept(s: Settings, pool, channel, src: Path, *, page_id: str, profile
     except OSError:
         await pages.delete_page(pool, page_id)
         raise
+    name = profile["profile_name"]
+    await events.record(pool, page_id, name, "received")
     # The page is stored; if publishing fails the worker's sweep publishes it later.
     try:
         await broker.publish(channel, s.queue_name, page_id, prio)
         await pages.mark_enqueued(pool, page_id)
+        await events.record(pool, page_id, name, "queued")
     except Exception:
         log.exception("publish failed for %s; left for the worker sweep", page_id)
+        await events.record(pool, page_id, name, "queued", level=WARNING,
+                            message="RabbitMQ tidak menerima; worker mengantrekan ulang")
     return pages.public_view(await pages.get_page(pool, page_id)), True

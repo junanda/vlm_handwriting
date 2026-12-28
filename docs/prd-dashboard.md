@@ -203,7 +203,8 @@ Mengikuti lapisan yang ada (`entrypoints` → `services` → `adapters` → `dom
 | `POST /v1/admin/pages` | Unggah dengan sesi login, memakai `intake.accept` yang sama dengan PWA |
 | `GET /v1/admin/pages` | Daftar semua halaman dengan filter |
 | `GET /v1/admin/pages/{id}/events` | Linimasa satu halaman |
-| `GET /v1/admin/overview` | Angka ringkasan dan kesehatan |
+| `GET /v1/admin/overview` | Angka ringkasan dan halaman yang sedang diproses |
+| `GET /v1/admin/health` | Kesehatan sistem, khusus admin |
 | `GET /v1/admin/logs`, `/audit` | Kejadian proses dan audit log |
 | `GET /v1/admin/stream` | Pembaruan langsung lewat Server-Sent Events |
 | `GET`, `PUT /v1/admin/config`; `POST /v1/admin/config/test` | Konfigurasi model |

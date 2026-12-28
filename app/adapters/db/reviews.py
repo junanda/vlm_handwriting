@@ -12,12 +12,17 @@ async def login_failures(pool, username: str, window: timedelta) -> int:
         username, window)
 
 
+def _reviewable() -> str:
+    """FROM and WHERE for the pages a person looks at. $1: projects or NULL, $2: sample threshold."""
+    needs = f"(p.status = 'failed' OR p.gate IN ('yellow', 'red') OR (p.gate = 'green' AND {sample_sql()}))"
+    return f"""FROM pages p WHERE p.status IN ('done', 'failed')
+               AND ($1::text[] IS NULL OR p.profile = ANY($1)) AND {needs}"""
+
+
 async def queue(pool, *, profiles: list[str] | None, below: int, reviewed: bool, gate: str | None,
                 limit: int, offset: int) -> tuple[list, dict]:
     """Rows of one queue page, and how many pages per gate still wait. profiles=None means every project."""
-    needs = f"(p.status = 'failed' OR p.gate IN ('yellow', 'red') OR (p.gate = 'green' AND {sample_sql()}))"
-    base = f"""FROM pages p WHERE p.status IN ('done', 'failed')
-               AND ($1::text[] IS NULL OR p.profile = ANY($1)) AND {needs}"""
+    base = _reviewable()
     if reviewed:
         where, order = "p.review_status IS NOT NULL", "p.reviewed_at DESC"
     else:
@@ -28,12 +33,15 @@ async def queue(pool, *, profiles: list[str] | None, below: int, reviewed: bool,
             {base} AND {where} AND ($3::text IS NULL OR p.gate = $3)
             ORDER BY {order} LIMIT $4 OFFSET $5""",
         profiles, below, gate, limit, offset)
-    counts = await pool.fetchrow(
+    return rows, await todo_counts(pool, profiles, below)
+
+
+async def todo_counts(pool, profiles: list[str] | None, below: int) -> dict:
+    return dict(await pool.fetchrow(
         f"""SELECT count(*) FILTER (WHERE p.gate = 'red') AS red,
                    count(*) FILTER (WHERE p.gate = 'yellow') AS yellow,
                    count(*) FILTER (WHERE p.gate = 'green') AS green
-            {base} AND p.review_status IS NULL""", profiles, below)
-    return rows, dict(counts)
+            {_reviewable()} AND p.review_status IS NULL""", profiles, below))
 
 
 async def save_decision(pool, page_id, *, version: int, status: str, reviewed: dict | None, note: str | None,

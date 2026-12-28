@@ -30,8 +30,9 @@ from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.sampling import sample_below
 from ..services import review
+from . import session
+from .session import COOKIE
 
-COOKIE = "ocr_review"
 BROWSER_FORMATS = {".jpg", ".jpeg", ".png", ".webp"}
 STATUS_CODES = {review.BadCredentials: 401, review.PageNotFound: 404, review.DecisionConflict: 409,
                 review.InvalidDecision: 422, review.TooManyLogins: 429}
@@ -69,11 +70,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     async def refused(request: Request, exc: review.ReviewError):
         return JSONResponse({"detail": exc.detail}, status_code=STATUS_CODES[type(exc)])
 
-    async def current_user(request: Request, pool=Depends(db)):
-        user = await users.session_user(pool, request.cookies.get(COOKIE))
-        if user is None:
-            raise HTTPException(401, "belum masuk")
-        return user
+    current_user = session.current_user(db)
 
     def json_only(request: Request) -> None:
         # With SameSite=Strict this blocks cross-site form posts; JSON needs a CORS preflight we never allow.

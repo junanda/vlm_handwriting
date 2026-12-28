@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import signal
+import socket
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -31,10 +32,11 @@ import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
 
 from ..adapters import broker, clock
-from ..adapters.db import audit, pages
+from ..adapters.db import audit, events, pages
 from ..adapters.db.connection import connect
 from ..adapters.vlm import VLMClient
-from ..config import Settings, get_settings
+from ..config import Settings, get_settings, model_settings
+from ..domain.events import ERROR, INFO, WARNING
 from ..domain.jobs import in_window, parse_window, retry_delay_s
 from ..services.pipeline import process_page
 
@@ -54,30 +56,52 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     rec = await pages.claim(pool, page_id, redelivered)
     if rec is None:
         return Outcome("skipped")  # finished already, or another delivery is processing it
-    prio = rec["priority"]
+    prio, loop, reading = rec["priority"], asyncio.get_running_loop(), True
+
+    async def event(stage: str, duration_s: float | None = None, level: str = INFO, message: str = "") -> None:
+        await events.record(pool, page_id, rec["profile"], stage, level=level, message=message, duration_s=duration_s,
+                            attempt=rec["attempts"])
+
+    def note(*args) -> None:
+        """Called by the pipeline in its thread; waits so the events keep their order."""
+        if reading:  # a page past its time limit may still be running
+            with suppress(Exception):
+                asyncio.run_coroutine_threadsafe(event(*args), loop).result(5)
+
+    await event("started")
 
     async def give_up_or_retry(reason: str, runtime_down: bool) -> Outcome:
+        kind = "server inferensi tidak bisa dihubungi" if runtime_down else reason.split(":")[0]
         if runtime_down:
             waited_h = (datetime.now(timezone.utc) - rec["created_at"]).total_seconds() / 3600
             if waited_h < s.runtime_wait_h:
                 await pages.requeue(pool, page_id, f"{reason} (dicoba lagi)")
-                return Outcome("retry", prio, retry_delay_s(rec["attempts"]))
+                delay = retry_delay_s(rec["attempts"])
+                await event("retry", level=WARNING, message=f"{kind}; dicoba lagi dalam {delay:g} detik")
+                return Outcome("retry", prio, delay)
         else:
             errors = rec["error_count"] + 1
             if errors < s.max_tries:
                 await pages.requeue(pool, page_id, f"{reason} (dicoba lagi)", error_count=errors)
-                return Outcome("retry", prio, retry_delay_s(errors))
+                delay = retry_delay_s(errors)
+                await event("retry", level=WARNING, message=f"{kind}; dicoba lagi dalam {delay:g} detik")
+                return Outcome("retry", prio, delay)
         await pages.finish(pool, page_id, status=pages.FAILED, gate="red", error=reason)
+        await event("failed", level=ERROR, message=kind)
         return Outcome(pages.FAILED, prio)
 
     try:
-        envelope = await asyncio.wait_for(asyncio.to_thread(process, rec["path"], rec["profile"], s), s.page_timeout_s)
+        envelope = await asyncio.wait_for(asyncio.to_thread(process, rec["path"], rec["profile"], s, note),
+                                          s.page_timeout_s)
     except TimeoutError:
+        reading = False
         reason = f"melebihi batas waktu {s.page_timeout_s:.0f} s per halaman"
         await pages.finish(pool, page_id, status=pages.DONE, gate="red", error=reason,
                            review_reasons=[f"(proses): {reason}"])
+        await event("failed", s.page_timeout_s, ERROR, reason)
         return Outcome("red", prio)
     except asyncio.CancelledError:
+        reading = False
         await pages.requeue(pool, page_id, None)  # shutting down: the unacked message is redelivered
         raise
     except Exception as e:
@@ -91,6 +115,8 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     await pages.finish(pool, page_id, status=pages.DONE, gate=meta["review_gate"],
                        review_reasons=meta["review_reasons"], latency_s=envelope["quality"]["latency_s"],
                        result=envelope)
+    await event("done", envelope["quality"]["latency_s"],
+                message=f"{meta['review_gate']}, {len(meta['review_reasons'])} hal perlu dicek")
     return Outcome(meta["review_gate"], prio)
 
 
@@ -106,6 +132,9 @@ class Worker:
         self.clock_check = clock.check
         self.clock_synced = _UNSET
         self.connection = self.channel = self.queue = None
+        self.worker_id = f"{socket.gethostname()}:{os.getpid()}"
+        self.current: set[str] = set()
+        self.config = {k: v["value"] for k, v in model_settings(s).items()}
 
     def stop(self) -> None:
         self.stopping.set()
@@ -125,6 +154,7 @@ class Worker:
             log.error("dropping malformed message %r", message.body[:200])
             await message.reject(requeue=False)
             return
+        self.current.add(page_id)
         try:
             out = await run_page(self.s, self.pool, self.process, page_id, bool(message.redelivered))
             if out.result == "retry":
@@ -138,6 +168,8 @@ class Worker:
             log.exception("page %s: storage or broker error, returning it to the queue", page_id)
             await asyncio.sleep(5)
             await message.nack(requeue=True)
+        finally:
+            self.current.discard(page_id)
 
     async def apply_window(self) -> None:
         open_now = in_window(self.window, datetime.now().astimezone())
@@ -154,7 +186,16 @@ class Worker:
         for row in await pages.unpublished(self.pool, timedelta(seconds=self.sweep_every_s)):
             await broker.publish(self.channel, self.s.queue_name, str(row["page_id"]), row["priority"])
             await pages.mark_enqueued(self.pool, str(row["page_id"]))
+            await events.record(self.pool, str(row["page_id"]), row["profile"], "queued", level=WARNING,
+                                message="diantrekan ulang oleh worker")
             log.warning("published orphan page %s", row["page_id"])
+
+    async def heartbeat(self) -> None:
+        """For the dashboard only: failing to write it must not stop the worker from taking pages."""
+        try:
+            await events.heartbeat(self.pool, self.worker_id, sorted(self.current), self.config)
+        except Exception:
+            log.exception("heartbeat not recorded")
 
     async def watch_clock(self) -> None:
         """Audit-log the clock state at start and whenever it changes, so a reader of the log knows
@@ -183,6 +224,7 @@ class Worker:
         try:
             while not self.stopping.is_set():
                 try:
+                    await self.heartbeat()
                     await self.apply_window()
                     if loop.time() - last_sweep >= self.sweep_every_s:
                         await self.sweep()
@@ -208,6 +250,8 @@ class Worker:
         for t in list(self.inflight):
             t.cancel()
         await asyncio.gather(*self.inflight, return_exceptions=True)
+        with suppress(Exception):
+            await events.worker_stopped(self.pool, self.worker_id)
         if self.connection is not None:
             await self.connection.close()
 

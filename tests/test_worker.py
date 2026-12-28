@@ -103,7 +103,7 @@ async def test_slow_page_goes_to_review(pool, settings):
 async def test_one_page_at_a_time_high_priority_first(pool, channel, settings):
     seen, running, peak = [], 0, 0
 
-    def process(path, profile, s):
+    def process(path, profile, s, note):
         nonlocal running, peak
         running += 1
         peak = max(peak, running)
@@ -126,7 +126,7 @@ async def test_one_page_at_a_time_high_priority_first(pool, channel, settings):
 async def test_high_priority_arriving_mid_queue_goes_next(pool, channel, settings):
     seen = []
 
-    def process(path, profile, s):
+    def process(path, profile, s, note):
         seen.append(path)
         time.sleep(0.3)
         return fake_envelope()

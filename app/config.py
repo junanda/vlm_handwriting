@@ -7,6 +7,7 @@ only these variables change between environments.
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -72,6 +73,9 @@ class Settings:
     # without review. "off" keeps photos. A profile can set its own "photo_retention_days".
     photo_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("PHOTO_RETENTION_DAYS", "30")))
 
+    # Processing events (the dashboard's log) are deleted after this many days. "off" keeps them.
+    events_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("EVENTS_RETENTION_DAYS", "90")))
+
     # Server clock (app/adapters/clock.py). Offsets past this count as not synchronised; the worker checks this often.
     clock_max_offset_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_MAX_OFFSET_S", "1.0")))
     clock_check_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_CHECK_S", "600")))
@@ -82,6 +86,30 @@ class Settings:
     review_sample_pct: float = field(default_factory=lambda: float(os.getenv("REVIEW_SAMPLE_PCT", "5")))
     # "auto": Secure cookie when the request came over HTTPS (X-Forwarded-Proto from the proxy counts).
     cookie_secure: str = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "auto"))
+
+
+# Settings the dashboard may show. Everything else (tokens, passwords, DSNs) stays on the server.
+MODEL_SETTINGS = {
+    "pipeline_mode": "PIPELINE_MODE", "vlm_base_url": "VLM_BASE_URL", "vlm_model": "VLM_MODEL",
+    "vlm_max_tokens": "VLM_MAX_TOKENS", "vlm_timeout_s": "VLM_TIMEOUT_S", "img_max_side": "IMG_MAX_SIDE",
+    "ocr_base_url": "OCR_BASE_URL", "ocr_model": "OCR_MODEL", "ocr_max_side": "OCR_MAX_SIDE",
+    "ocr_word_conf": "OCR_WORD_CONF", "worker_max_jobs": "WORKER_MAX_JOBS", "page_timeout_s": "PAGE_TIMEOUT_S",
+}
+
+
+def safe_url(url: str) -> str:
+    """Without a user name, password or query string."""
+    u = urlsplit(url)
+    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path}"
+
+
+def model_settings(s: Settings) -> dict[str, dict]:
+    out = {}
+    for name, env in MODEL_SETTINGS.items():
+        value = getattr(s, name)
+        out[name] = {"value": safe_url(value) if name.endswith("_url") else value, "env": env,
+                     "source": "environment" if os.getenv(env) else "default"}
+    return out
 
 
 def get_settings() -> Settings:

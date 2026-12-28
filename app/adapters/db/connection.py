@@ -74,6 +74,42 @@ CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger LANGUAGE plpg
 BEGIN RAISE EXCEPTION 'audit_log is append-only'; END $$;
 CREATE OR REPLACE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
     FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
+
+-- Processing events for the dashboard. They hold no page content and are purged by the retention job.
+CREATE TABLE IF NOT EXISTS page_events (
+    id         bigserial PRIMARY KEY,
+    at         timestamptz NOT NULL DEFAULT clock_timestamp(),
+    page_id    uuid,
+    profile    text,
+    stage      text NOT NULL,
+    level      text NOT NULL DEFAULT 'info',
+    message    text NOT NULL DEFAULT '',
+    duration_s double precision,
+    attempt    integer
+);
+CREATE INDEX IF NOT EXISTS page_events_page ON page_events (page_id, id);
+CREATE INDEX IF NOT EXISTS page_events_at ON page_events (at);
+CREATE INDEX IF NOT EXISTS page_events_problems ON page_events (id) WHERE level <> 'info';
+CREATE INDEX IF NOT EXISTS pages_created ON pages (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS worker_status (
+    worker_id  text PRIMARY KEY,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    seen_at    timestamptz NOT NULL DEFAULT now(),
+    pages      uuid[] NOT NULL DEFAULT '{}',
+    config     jsonb NOT NULL DEFAULT '{}'
+);
+
+-- Tells listening API processes (adapters/db/feed.py) that a page changed. IDs and status only.
+CREATE OR REPLACE FUNCTION pages_notify() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('ocr_pages_' || TG_TABLE_SCHEMA, json_build_object(
+        'page_id', NEW.page_id, 'profile', NEW.profile, 'status', NEW.status, 'gate', NEW.gate,
+        'review_status', NEW.review_status)::text);
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER pages_notify AFTER INSERT OR UPDATE OF status, gate, review_status ON pages
+    FOR EACH ROW EXECUTE FUNCTION pages_notify();
 """
 
 
