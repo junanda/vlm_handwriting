@@ -4,7 +4,7 @@ import { Viewer } from "./viewer.js";
 const $ = (s) => document.querySelector(s);
 const GATE = { red: "Merah", yellow: "Kuning", green: "Hijau (sampel)" };
 const ACTION = {
-  view: "membuka", approve: "menyetujui", rephoto: "minta foto ulang", login: "masuk", logout: "keluar",
+  view: "membuka", approve: "menyetujui", rephoto: "minta foto ulang", login: "masuk", logout: "keluar", upload: "mengunggah",
 };
 const timeFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fmt = (iso) => (iso ? timeFmt.format(new Date(iso)) : "-");

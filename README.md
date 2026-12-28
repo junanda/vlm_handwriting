@@ -13,6 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Backend selesai (`/v1/admin`); antarmuka SvelteKit belum dibuat |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
@@ -135,7 +136,7 @@ Jalankan tiga proses di terminal terpisah:
 
 ```bash
 ./scripts/run_mac_server.sh                                   # server model, port 8000
-uv run uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100       # API
+uv run uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100 --timeout-graceful-shutdown 5   # API
 uv run python -m app.entrypoints.worker                                   # worker
 ```
 
@@ -207,6 +208,23 @@ uv run python -m app.entrypoints.retention_cli             # hapus
 ```
 
 Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retention.timer`. Kalau server sedang mati pada jam itu, job dijalankan saat server menyala lagi.
+
+### API dashboard
+
+Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya sendiri.
+
+| Endpoint | Isi | Akses |
+| :-- | :-- | :-- |
+| `POST /v1/admin/pages` | Unggah foto; wajib memakai header `X-Requested-With: dashboard` | Admin, validator |
+| `GET /v1/admin/pages` | Semua halaman, dengan filter | Admin, validator |
+| `GET /v1/admin/pages/{id}/events` | Linimasa satu halaman | Admin, validator |
+| `GET /v1/admin/overview` | Jumlah per status dan warna, halaman yang sedang diproses, antrean | Admin, validator |
+| `GET /v1/admin/stream` | Perubahan halaman secara langsung (Server-Sent Events) | Admin, validator |
+| `GET /v1/admin/health` | PostgreSQL, RabbitMQ, server model, worker, disk, jam | Admin |
+| `GET /v1/admin/logs` | Kejadian proses, dengan filter | Admin |
+| `GET /v1/admin/config` | Konfigurasi model yang berlaku dan asalnya, tanpa rahasia | Admin |
+
+Kejadian proses (`page_events`) hanya berisi tahap, durasi, dan jenis error, tidak pernah isi halaman. Job retensi menghapusnya setelah `EVENTS_RETENTION_DAYS` hari.
 
 ### Jam server
 
@@ -329,6 +347,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`.
 | `CLOCK_MAX_OFFSET_S` | `1.0` | Selisih jam (detik) yang dianggap belum tersinkron |
 | `CLOCK_CHECK_S` | `600` | Seberapa sering worker memeriksa jam |
 | `PHOTO_RETENTION_DAYS` | `30` | Hari sebelum foto yang sudah tidak dibutuhkan dihapus; `off` menyimpan semua |
+| `EVENTS_RETENTION_DAYS` | `90` | Hari sebelum kejadian proses dihapus; `off` menyimpan semua |
 
 ## Menambah proyek baru
 
@@ -345,24 +364,31 @@ app/
     confidence.py       confidence per kata dari logprob token
     reading.py          hasil satu panggilan model dan antarmuka PageReader
     sampling.py         ambang sampel halaman hijau
+    events.py           tahap dan tingkat kejadian proses
     jobs.py             prioritas, jendela jadwal, backoff
     evaluation.py       metrik akurasi untuk benchmark
   services/             alur kerja, tanpa HTTP
     pipeline.py         satu halaman: Pola 1 atau Pola 2, validasi, envelope v2
     intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
     review.py           hak akses, cek koreksi, syarat keputusan
-    retention.py        penghapusan foto sesuai retensi
+    retention.py        penghapusan foto dan kejadian proses sesuai retensi
+    monitor.py          ringkasan, kesehatan sistem, dan konfigurasi untuk dashboard
   adapters/             akses ke dunia luar
     vlm.py              klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
     broker.py           topologi RabbitMQ dan publish
     schema_registry.py  memuat schemas/*.json
     uploads.py          berkas upload tus yang belum selesai
     clock.py            status sinkron jam server (chrony, timesyncd)
-    db/                 PostgreSQL: connection, pages, reviews, users (akun, sesi), audit (berantai hash)
+    health.py           cek server model dan sisa disk
+    db/                 PostgreSQL: connection, pages, reviews, users (akun, sesi), audit (berantai hash),
+                        events (kejadian proses, status worker), feed (LISTEN/NOTIFY)
   entrypoints/          pintu masuk
     api.py              API upload dan status
     tus.py              upload resumable (protokol tus 1.0.0)
     review_routes.py    API review
+    admin_routes.py     API dashboard
+    session.py          sesi login untuk API review dan dashboard
+    upload.py           menerima satu foto multipart
     worker.py           worker antrean
     users_cli.py        CLI akun dan cek audit log
     retention_cli.py    CLI job retensi

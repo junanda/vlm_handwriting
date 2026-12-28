@@ -14,12 +14,12 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   /v1/tus                         resumable upload (tus 1.0.0), see app/entrypoints/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
   /v1/review/...                  review API with session login, see app/entrypoints/review_routes.py
+  /v1/admin/...                   dashboard API, see app/entrypoints/admin_routes.py
   GET  /app/                      capture PWA (web/capture)
   GET  /review/                   review UI for validators (web/review)
 """
 
 import asyncio
-import hashlib
 import logging
 import mimetypes
 import secrets
@@ -40,10 +40,8 @@ from ..adapters.db.connection import connect
 from ..adapters.schema_registry import load_profiles
 from ..config import ROOT, Settings, get_settings
 from ..domain.jobs import in_window, next_window_start, parse_window, priority_of
-from ..services import intake
-from . import review_routes, tus
+from . import admin_routes, review_routes, tus, upload
 
-CHUNK = 1 << 20
 WEB_DIR = ROOT / "web" / "capture"
 REVIEW_DIR = ROOT / "web" / "review"
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -69,7 +67,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     async def lifespan(app: FastAPI):
         s.upload_dir.mkdir(parents=True, exist_ok=True)
         conn = None
-        app.state.pool = pool or await connect(s.database_url)
+        app.state.pool = pool or await connect(s.database_url, max_size=10)
         if channel is None:
             conn = await aio_pika.connect_robust(s.amqp_url)
             app.state.channel = await conn.channel(publisher_confirms=True)
@@ -77,6 +75,8 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
             app.state.channel = channel
         await broker.declare(app.state.channel, s.queue_name, s.retry_steps_s)
         yield
+        if getattr(app.state, "feed", None) is not None:
+            await app.state.feed.close()  # its connection would keep the pool from closing
         if conn is not None:
             await conn.close()
         if pool is None:
@@ -121,25 +121,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         if profile not in profiles:
             raise HTTPException(422, f"profil tidak dikenal: {profile}. Tersedia: {sorted(profiles)}")
         pid = _page_id(page_id) if page_id else str(uuid.uuid4())
-
-        # Stream to a temp file with a size cap, hashing as we go. The client filename is never used.
-        limit = int(s.max_upload_mb * CHUNK)
-        tmp = s.upload_dir / f".tmp-{uuid.uuid4().hex}"
-        h, size = hashlib.sha256(), 0
-        try:
-            with open(tmp, "wb") as out:
-                while chunk := await file.read(CHUNK):
-                    size += len(chunk)
-                    if size > limit:
-                        raise HTTPException(413, f"file lebih dari {s.max_upload_mb:g} MB")
-                    h.update(chunk)
-                    out.write(chunk)
-            view, is_new = await intake.accept(s, pool, ch, tmp, page_id=pid, profile=profiles[profile],
-                                               sha256=h.hexdigest())
-        except intake.UnsupportedImage as e:
-            raise HTTPException(415, str(e)) from None
-        finally:
-            tmp.unlink(missing_ok=True)
+        view, is_new = await upload.receive(s, pool, ch, file, profiles[profile], pid)
         return JSONResponse(view | {"duplicate": not is_new}, status_code=202 if is_new else 200)
 
     @app.get("/v1/pages/{page_id}", dependencies=[Depends(auth)])
@@ -193,6 +175,8 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     tus.add_routes(app, s, auth, db, mq)
 
     review_routes.add_routes(app, s, db)
+
+    admin_routes.add_routes(app, s, db, mq)
 
     # Static apps. They hold no data; the API calls carry the token or the session cookie.
     app.mount("/app", StaticFiles(directory=WEB_DIR, html=True), name="capture")

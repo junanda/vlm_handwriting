@@ -90,14 +90,51 @@ async def finish(pool, page_id: str, *, status: str, gate: str, error: str | Non
 async def unpublished(pool, older_than: timedelta) -> list:
     cutoff = datetime.now(timezone.utc) - older_than
     return await pool.fetch(
-        """SELECT page_id, priority FROM pages
+        """SELECT page_id, profile, priority FROM pages
            WHERE enqueued_at IS NULL AND status = 'queued' AND created_at < $1
            ORDER BY created_at LIMIT 500""", cutoff)
 
 
-async def count_by_status(pool) -> dict:
-    rows = await pool.fetch("SELECT status, count(*) AS n FROM pages GROUP BY status")
+async def count_by_status(pool, profiles: list[str] | None = None) -> dict:
+    rows = await pool.fetch("""SELECT status, count(*) AS n FROM pages
+                               WHERE ($1::text[] IS NULL OR profile = ANY($1)) GROUP BY status""", profiles)
     return {r["status"]: r["n"] for r in rows}
+
+
+async def count_by_gate(pool, profiles: list[str] | None = None) -> dict:
+    rows = await pool.fetch("""SELECT gate, count(*) AS n FROM pages
+                               WHERE gate IS NOT NULL AND ($1::text[] IS NULL OR profile = ANY($1))
+                               GROUP BY gate""", profiles)
+    return {"green": 0, "yellow": 0, "red": 0} | {r["gate"]: r["n"] for r in rows}
+
+
+async def in_progress(pool, profiles: list[str] | None = None) -> list[dict]:
+    rows = await pool.fetch(
+        """SELECT page_id, profile, attempts, started_at,
+                  extract(epoch FROM now() - started_at)::float8 AS running_s
+           FROM pages WHERE status = 'processing' AND ($1::text[] IS NULL OR profile = ANY($1))
+           ORDER BY started_at LIMIT 100""", profiles)
+    return [{"page_id": str(r["page_id"]), "profile": r["profile"], "attempts": r["attempts"],
+             "started_at": r["started_at"].isoformat(timespec="seconds"), "running_s": round(r["running_s"], 1)}
+            for r in rows]
+
+
+async def search(pool, *, profiles: list[str] | None, status: str | None, gate: str | None, review: str | None,
+                 since: datetime | None, until: datetime | None, limit: int, offset: int) -> tuple[list[dict], int]:
+    """Pages of the given projects (None: all), newest first, and how many match in total.
+    review: 'none' for pages nobody has decided on, or a review_status."""
+    where = """($1::text[] IS NULL OR profile = ANY($1)) AND ($2::text IS NULL OR status = $2)
+               AND ($3::text IS NULL OR gate = $3) AND ($4::text IS NULL OR COALESCE(review_status, 'none') = $4)
+               AND ($5::timestamptz IS NULL OR created_at >= $5) AND ($6::timestamptz IS NULL OR created_at < $6)"""
+    args = (profiles, status, gate, review, since, until)
+    rows = await pool.fetch(
+        f"""SELECT page_id, profile, priority, status, gate, attempts, latency_s, created_at, started_at, finished_at,
+                   review_status, reviewed_by, reviewed_at, photo_deleted_at,
+                   jsonb_array_length(review_reasons) AS n_issues
+            FROM pages WHERE {where} ORDER BY created_at DESC, page_id LIMIT $7 OFFSET $8""", *args, limit, offset)
+    total = await pool.fetchval(f"SELECT count(*) FROM pages WHERE {where}", *args)
+    return [{k: v.isoformat(timespec="seconds") if isinstance(v, datetime) else str(v) if k == "page_id" else v
+             for k, v in r.items()} for r in rows], total
 
 
 async def decided_photos(pool, below: int) -> list:

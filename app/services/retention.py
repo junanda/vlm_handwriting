@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..adapters.db import pages
+from ..adapters.db import events, pages
 from ..adapters.schema_registry import load_profiles
 from ..adapters.uploads import Uploads
 from ..config import Settings
@@ -38,6 +38,7 @@ class Report:
     refused: int = 0
     freed_bytes: int = 0
     tmp_removed: int = 0
+    events_removed: int = 0
 
 
 def days_for(profile: dict | None, default: float | None) -> float | None:
@@ -104,4 +105,6 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
                 pass
         if (s.upload_dir / ".tus").is_dir():
             Uploads(s).expire()
+        if s.events_retention_days is not None:
+            rep.events_removed = await events.purge(pool, s.events_retention_days)
     return rep

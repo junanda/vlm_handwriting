@@ -9,8 +9,9 @@ Wants=network-online.target
 User=ocr
 WorkingDirectory=/opt/ocr
 EnvironmentFile=/etc/ocr/ocr.env
+# The graceful timeout ends open dashboard streams, which would otherwise hold up a restart.
 # Behind Caddy (TLS) on the same host; never expose this port directly.
-ExecStart=/opt/ocr/.venv/bin/uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100
+ExecStart=/opt/ocr/.venv/bin/uvicorn app.entrypoints.api:app --host 127.0.0.1 --port 8100 --timeout-graceful-shutdown 5
 Restart=always
 RestartSec=5
 

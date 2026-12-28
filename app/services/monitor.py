@@ -1,0 +1,76 @@
+"""What the dashboard shows about the running system."""
+
+import asyncio
+from datetime import datetime
+
+from ..adapters import broker, health
+from ..adapters.db import events, pages, reviews
+from ..adapters.schema_registry import load_profiles
+from ..config import Settings, model_settings, safe_url
+from ..domain.jobs import in_window, next_window_start, parse_window
+from ..domain.sampling import is_sampled, sample_below
+
+WORKER_ALIVE_S = 30
+DISK_LOW_PCT = 10
+
+
+async def overview(pool, channel, s: Settings, profiles: list[str] | None) -> dict:
+    """Counts and pages in progress for the given projects; None means all of them."""
+    window, now = parse_window(s.schedule_window), datetime.now().astimezone()
+    nxt = next_window_start(window, now)
+    try:
+        waiting = await asyncio.wait_for(broker.waiting(channel, s.queue_name), 3)
+    except Exception:
+        waiting = None  # RabbitMQ is down; the rest is still worth showing
+    return {
+        "pages": await pages.count_by_status(pool, profiles),
+        "gates": await pages.count_by_gate(pool, profiles),
+        "todo": await reviews.todo_counts(pool, profiles, sample_below(s.review_sample_pct)),
+        "processing": await pages.in_progress(pool, profiles),
+        "waiting": waiting,
+        "schedule_window": s.schedule_window or None,
+        "processing_now_allowed": in_window(window, now),
+        "next_window_start": nxt.isoformat(timespec="minutes") if nxt else None,
+    }
+
+
+async def system_health(pool, channel, s: Settings) -> dict:
+    async def ok(awaitable) -> bool:
+        try:
+            await asyncio.wait_for(awaitable, 3)
+            return True
+        except Exception:
+            return False
+
+    urls = {"vlm": s.vlm_base_url}
+    if s.pipeline_mode == "pola2" or any(p.get("pipeline") == "pola2" for p in load_profiles(s.schemas_dir).values()):
+        urls["ocr"] = s.ocr_base_url
+    reachable = await asyncio.gather(*(asyncio.to_thread(health.model_server, u, s.vlm_api_key) for u in urls.values()))
+    workers = await events.workers(pool, WORKER_ALIVE_S)
+    disk = await asyncio.to_thread(health.disk_free, s.upload_dir)
+    return {
+        "postgres": {"ok": await ok(pool.fetchval("SELECT 1"))},
+        "rabbitmq": {"ok": await ok(broker.waiting(channel, s.queue_name))},
+        "model_servers": [{"name": n, "url": safe_url(u), "ok": up} for (n, u), up in zip(urls.items(), reachable)],
+        "workers": {"ok": any(w["online"] for w in workers), "items": workers},
+        "disk": disk | {"ok": disk["free_pct"] >= DISK_LOW_PCT},
+    }
+
+
+async def configuration(pool, s: Settings) -> dict:
+    """Settings of the API process and of each worker: they differ when only one was restarted."""
+    return {
+        "settings": model_settings(s),
+        "profiles": [{"name": n, "project_name": p["project_name"], "pipeline": p.get("pipeline") or s.pipeline_mode,
+                      "pipeline_source": "profile" if p.get("pipeline") else "settings",
+                      "self_consistency": bool(p.get("self_consistency"))}
+                     for n, p in load_profiles(s.schemas_dir).items()],
+        "workers": [{k: w[k] for k in ("worker_id", "online", "config")} for w in await events.workers(pool, WORKER_ALIVE_S)],
+    }
+
+
+def needs_review(change: dict, below: int) -> bool:
+    """The same rule as the review queue, for one change from the feed."""
+    if change["review_status"] or change["status"] not in (pages.DONE, pages.FAILED):
+        return False
+    return change["status"] == pages.FAILED or change["gate"] in ("yellow", "red") or is_sampled(change["page_id"], below)
