@@ -77,6 +77,7 @@ export const STAGES: Record<string, string> = {
 	validate: 'Cek aturan',
 	retry: 'Dicoba lagi',
 	done: 'Selesai',
+	locate: 'Cari letak isian',
 	failed: 'Gagal'
 };
 /** What a person did with a page, from the audit log. */

@@ -60,6 +60,7 @@ class Notify {
 	}
 
 	#changed(c: Change) {
+		if (c.located) return; // announced when it was read
 		if (c.needs_review) {
 			if (this.#waiting.has(c.page_id)) return;
 			this.#waiting.set(c.page_id, this.#names.get(c.profile) ?? c.profile);

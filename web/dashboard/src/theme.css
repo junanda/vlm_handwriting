@@ -1211,6 +1211,9 @@ svg text.small {
 	padding: 0;
 	font-weight: 700;
 }
+.fields :is(input, select, textarea) {
+	scroll-margin: 40px 0 150px; /* label above, buttons below */
+}
 .fields .wide {
 	grid-column: 1 / -1;
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, type ApiError } from '#lib/api.ts';
+	import { boxesOf, kindOf, rowArea, type Spot } from '#lib/boxes.ts';
 	import { compare, show } from '#lib/diff.ts';
 	import Events from '#lib/Events.svelte';
 	import { live } from '#lib/live.svelte.ts';
@@ -10,7 +11,7 @@
 	import Tag from '#lib/Tag.svelte';
 	import { versionName } from '#lib/settings.ts';
 	import { ACTIONS, dateTime, pageLabel, reviewLabel, seconds, shortName } from '#lib/text.ts';
-	import type { AuditEntry, PageDetail, PageEvent } from '#lib/types.ts';
+	import type { AuditEntry, Locations, PageDetail, PageEvent } from '#lib/types.ts';
 
 	const id = $derived(page.params.id!);
 	let detail = $state.raw<PageDetail>();
@@ -39,16 +40,29 @@
 		}
 	}
 
+	/** The boxes came after the page. Asked for alone: this is not a new view. */
+	async function loadBoxes() {
+		const mine = run;
+		const [locations, e] = await Promise.all([
+			api<Locations>(`/v1/review/pages/${id}/locations`),
+			api<PageEvent[]>(`/v1/admin/pages/${id}/events`)
+		]);
+		if (mine === run && detail) [detail, events] = [{ ...detail, locations }, e];
+	}
+
 	$effect(() => {
 		const current = id;
 		untrack(() => {
 			detail = undefined;
 			missing = onlyChanged = false;
+			at = undefined;
 			load();
 		});
 		return live.listen({
 			change: (c) => {
-				if (c.page_id === current) load();
+				if (c.page_id !== current) return;
+				if (c.located && detail) loadBoxes().catch(() => {}); // the page is complete without them
+				else load();
 			}
 		});
 	});
@@ -70,6 +84,39 @@
 			.map((g) => (onlyChanged ? { ...g, lines: g.lines.filter((l) => l.changed) } : g))
 			.filter((g) => g.lines.length)
 	);
+	let at = $state.raw<{ place: string }>(); // the field shown on the photo
+	let sheet = $state<HTMLElement>();
+	const boxes = $derived(boxesOf(detail?.locations));
+	const lines = $derived(
+		(result?.groups ?? []).flatMap((g, n) => g.lines.map((l) => ({ ...l, label: n ? `${l.label}, ${g.title.toLowerCase()}` : l.label })))
+	);
+	const spots = $derived(
+		lines.flatMap((l): Spot[] => {
+			const box = boxes?.[l.place];
+			// What a validator has judged is no longer in doubt.
+			const kinds = detail?.reviewed ? [] : l.issues.map((i) => kindOf(i.message));
+			return box ? [{ place: l.place, box, label: l.label, kind: kinds.includes('wrong') ? 'wrong' : (kinds[0] ?? 'plain') }] : [];
+		})
+	);
+	const nearOf = (place: string) => (boxes && place ? rowArea(boxes, place) : undefined);
+	const near = $derived.by(() => {
+		const box = at && nearOf(at.place);
+		return box && { box, label: `${lines.find((l) => l.place === at?.place)?.label}: letak persis tidak ditemukan` };
+	});
+	const idOf = (place: string) => `v-${place.replace('.', '-')}`;
+	async function pick(place: string) {
+		at = { place };
+		onlyChanged = false;
+		await tick();
+		const row = document.getElementById(idOf(place));
+		row?.focus({ preventScroll: true });
+		row?.scrollIntoView({ block: 'nearest' });
+	}
+	function find(place: string) {
+		at = { place };
+		sheet?.scrollIntoView({ block: 'nearest' }); // above the data on a small screen
+	}
+
 	const p = $derived(detail?.page);
 	const finished = $derived(p?.status === 'done' || p?.status === 'failed');
 </script>
@@ -110,14 +157,14 @@
 	</div>
 
 	<div class="columns">
-		<section class="card sheet" aria-label="Foto">
+		<section class="card sheet" aria-label="Foto" bind:this={sheet}>
 			{#if p.photo_deleted_at}
 				<p class="notice">
 					Foto sudah dihapus pada {dateTime(p.photo_deleted_at)} sesuai aturan retensi. Data hasil baca tetap tersimpan.
 				</p>
 			{:else}
 				{#key p.page_id}
-					<Photo src="/v1/review/pages/{p.page_id}/image" alt="Foto halaman {shortName(detail.profile.project_name)}" />
+					<Photo src="/v1/review/pages/{p.page_id}/image" alt="Foto halaman {shortName(detail.profile.project_name)}" {spots} {at} {near} all onpick={pick} note={p.status === 'done' && !boxes ? 'Letak isian di foto belum ditandai.' : ''} />
 				{/key}
 			{/if}
 		</section>
@@ -150,8 +197,12 @@
 								</th>
 							</tr>
 							{#each g.lines as l (l.label)}
-								<tr class={{ changed: l.changed }}>
-									<th scope="row">{l.label}</th>
+								<tr class={{ changed: l.changed, here: l.place && l.place === at?.place }}>
+									<th scope="row">
+										{#if !p.photo_deleted_at && (boxes?.[l.place] || nearOf(l.place))}
+											<button id={idOf(l.place)} class="find" title="Tunjukkan di foto" aria-pressed={l.place === at?.place} onclick={() => find(l.place)}>{l.label}</button>
+										{:else}{l.label}{/if}
+									</th>
 									<td>
 										{#if show(l.model)}{show(l.model)}{:else}<span class="muted">kosong</span>{/if}
 										{#each l.issues as i, k (k)}<p class="doubt-text">{i.message}</p>{/each}
@@ -257,6 +308,25 @@
 		font-weight: 700;
 		font-size: 0.95rem;
 		color: var(--ink);
+	}
+	.find {
+		padding: 0;
+		font: inherit;
+		text-align: left;
+		color: inherit;
+		text-decoration: underline dotted;
+		text-underline-offset: 4px;
+		background: none;
+		border: 0;
+		cursor: pointer;
+		scroll-margin: 24px 0 90px;
+	}
+	.find:hover,
+	.here .find {
+		color: var(--accent);
+	}
+	.here .find {
+		font-weight: 600;
 	}
 	.changed td:last-child {
 		background: var(--accent-bg);

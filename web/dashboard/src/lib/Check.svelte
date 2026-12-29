@@ -9,7 +9,8 @@
 	import { session } from './session.svelte';
 	import Tag from './Tag.svelte';
 	import { ACTIONS, dateTime, pageLabel, reviewLabel, seconds, sentence, shortName } from './text';
-	import type { AuditEntry, Issue, PageDetail } from './types';
+	import { live } from './live.svelte';
+	import type { AuditEntry, Issue, Locations, PageDetail } from './types';
 
 	/** One page to check. The parent makes a new one for every page. */
 	let {
@@ -30,6 +31,40 @@
 	const restored = untrack(() => kept.take(detail, user));
 	const draft = restored ?? new Draft(untrack(() => detail));
 	kept.keep(draft, user);
+
+	let at = $state.raw<{ place: string }>(); // the field in use
+	const everything = !draft.todo.length; // nothing stands out: show where every field was read
+
+	const near = $derived(at && draft.near(at.place));
+	const row = $derived(near && draft.fields.find((f) => f.place === at?.place)?.label);
+
+	const idOf = (place: string) => `f-${place.replace('.', '-')}`;
+	async function goTo(place: string) {
+		const field = document.getElementById(idOf(place));
+		field?.focus();
+		at = { place };
+	}
+	/** The next field to check after the one in use, in the order of the form; `step` -1 goes back. */
+	function goOn(step: 1 | -1) {
+		const order = draft.fields.map((f) => f.place);
+		const todo = step === 1 ? draft.todo : draft.todo.toReversed();
+		const from = at ? order.indexOf(at.place) : -1;
+		const next = todo.find((x) => (order.indexOf(x) - from) * step > 0 && from >= 0) ?? todo[0];
+		if (next) goTo(next);
+	}
+
+	// The boxes come some seconds after the page itself. Asked for alone, so edits stay.
+	onMount(() => {
+		draft.locate(detail.locations);
+		const load = () => {
+			if (!draft.located)
+				api<Locations>(`/v1/review/pages/${p.page_id}/locations`).then(
+					(l) => draft.locate(l),
+					() => {} // the page can be checked without boxes
+				);
+		};
+		return live.listen({ change: (c) => c.located && c.page_id === p.page_id && load(), ready: load });
+	});
 
 	const finished = $derived(p.status === 'done' || p.status === 'failed');
 	const advice = $derived(
@@ -136,6 +171,10 @@
 
 <svelte:window
 	onkeydown={(e) => {
+		if (e.key === 'F8' && finished) {
+			e.preventDefault();
+			return goOn(e.shiftKey ? -1 : 1);
+		}
 		if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || asking || !finished) return;
 		e.preventDefault();
 		decide('approve');
@@ -146,7 +185,7 @@
 	{#if p.photo_deleted_at}
 		<p class="notice">Foto sudah dihapus pada {dateTime(p.photo_deleted_at)} sesuai aturan retensi. Data hasil baca tetap tersimpan.</p>
 	{:else}
-		<Photo src="/v1/review/pages/{p.page_id}/image" alt="Foto halaman {name}" />
+		<Photo src="/v1/review/pages/{p.page_id}/image" alt="Foto halaman {name}" spots={draft.spots} {at} near={near && { box: near, label: `${row}: letak persis tidak ditemukan` }} all={everything} onpick={goTo} note={p.status === 'done' && !draft.located ? 'Letak isian di foto belum ditandai.' : ''} />
 	{/if}
 </section>
 
@@ -172,7 +211,24 @@
 				{#each draft.general as g, n (n)}<li>{g.path.startsWith('(') ? '' : `${g.path}: `}{g.mark.message}</li>{/each}
 			</ul>
 		{/if}
-		<div class="fields" bind:this={form}>
+		{#if draft.todo.length}
+			<p class="next">
+				<button type="button" class="btn" title="F8" aria-keyshortcuts="F8" onclick={() => goOn(1)}>Isian berikutnya yang perlu dicek</button>
+				<span class="muted">{draft.todo.length} isian</span>
+			</p>
+		{/if}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="fields"
+			bind:this={form}
+			onfocusin={(e) => {
+				const field = e.target as HTMLElement;
+				if (!field.id.startsWith('f-')) return;
+				at = { place: field.id.slice(2).replace('-', '.') };
+				// The browser's own scrolling ignores scroll-margin, so the photo or the buttons could cover the field.
+				requestAnimationFrame(() => field.scrollIntoView({ block: 'nearest' }));
+			}}
+		>
 			<fieldset>
 				<legend>Kepala halaman</legend>
 				{#each draft.head as spec (spec.key)}<Field {draft} {spec} place={spec.key} onedit={edited} />{/each}
@@ -277,6 +333,13 @@
 	}
 	.state {
 		margin: 6px 0 2px;
+	}
+	.next {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin-top: 12px;
 	}
 	.fields {
 		margin: 18px 0;

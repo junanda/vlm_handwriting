@@ -51,6 +51,17 @@ def read(path, profile, s, note):
     return envelope | {"model": "model-tiruan", "pipeline": "pola1", "header_context": HEADER, "extracted_records": rows}
 
 
+def find(path, profile, result, s):
+    """Boxes as if the rows stand below each other. The date and the page's other values are 'not found'."""
+    time.sleep(1)
+    boxes = {"header_context.petugas_piket": [0.1, 0.1, 0.4, 0.15]}
+    for i in range(len(result["extracted_records"])):
+        y = 0.3 + i * 0.2
+        boxes[f"extracted_records[{i}].jam"] = [0.1, y, 0.2, y + 0.05]
+        boxes[f"extracted_records[{i}].aktivitas_atau_temuan"] = [0.3, y, 0.7, y + 0.05]
+    return {"model": "model-tiruan", "asked": 12, "boxes": boxes}
+
+
 class ModelServer(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -80,7 +91,7 @@ async def main(port: int) -> None:
             channel = await conn.channel(publisher_confirms=True)
             await users.add_user(pool, "kepala", PASSWORD, "admin", [])
             await users.add_user(pool, "rina", PASSWORD, "reviewer", ["logbook_operasional"])
-            worker = Worker(s, pool, read, tick_s=0.5)
+            worker = Worker(s, pool, read, find=find, tick_s=0.5)
             running = asyncio.create_task(worker.run())
             server = uvicorn.Server(uvicorn.Config(create_app(s, pool=pool, channel=channel), port=port,
                                                    log_level="warning", timeout_graceful_shutdown=1))

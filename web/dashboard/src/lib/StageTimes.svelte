@@ -8,7 +8,8 @@
 		map: 'Model VLM memindahkan teks ke isian yang sesuai jenis bukunya.',
 		read: 'Model VLM membaca foto dan langsung mengisi data.',
 		compare: 'Dibaca sekali lagi untuk menemukan isian yang hasilnya berbeda.',
-		validate: 'Memeriksa format jam, tanggal, dan nilai yang diperbolehkan.'
+		validate: 'Memeriksa format jam, tanggal, dan nilai yang diperbolehkan.',
+		locate: 'Mencari letak isian di foto. Dikerjakan sesudah hasilnya tersimpan.'
 	};
 
 	const stats = followStats();

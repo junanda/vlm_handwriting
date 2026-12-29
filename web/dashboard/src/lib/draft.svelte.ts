@@ -1,6 +1,7 @@
 import { SvelteSet } from 'svelte/reactivity';
-import { fieldOf, label } from './diff';
-import type { FieldSchema, Issue, PageData, PageDetail } from './types';
+import { boxesOf, kindOf, rowArea, type Boxes, type Spot } from './boxes';
+import { alignRows, fieldOf, label } from './diff';
+import type { Box, FieldSchema, Issue, Locations, PageData, PageDetail } from './types';
 
 export interface Spec {
 	key: string;
@@ -12,7 +13,6 @@ export interface Mark {
 	message: string;
 }
 
-const DOUBT = /ragu|tidak terbaca|berbeda|keyakinan/i;
 export const has = (s: FieldSchema, type: string) => [s.type ?? []].flat().includes(type);
 const empty = (s: FieldSchema) => (has(s, 'array') ? [] : null);
 
@@ -28,6 +28,10 @@ export class Draft {
 	rows = $state<number[]>([]);
 	values = $state<Record<string, unknown>>({});
 	dirty = $state(false);
+
+	/** Row here -> row as the model read it, which is what the boxes belong to. */
+	#from = new Map<number, number>();
+	#boxes = $state.raw<Boxes>();
 
 	#next = 0;
 	#touched = new SvelteSet<string>();
@@ -55,8 +59,12 @@ export class Draft {
 			this.rows.push(this.#next++);
 		}
 		this.values = values;
+		const keys = this.columns.map((c) => c.key);
+		for (const [model, here] of alignRows(d.model.data.extracted_records ?? [], data.extracted_records ?? [], keys))
+			if (model !== null && here !== null) this.#from.set(here, model);
+		this.locate(d.locations);
 		// A person has already judged what the model doubted on a page that was decided before.
-		if (!d.reviewed) this.#model = d.issues.map((i) => this.#locate(i, DOUBT.test(i.message) ? 'doubt' : 'wrong'));
+		if (!d.reviewed) this.#model = d.issues.map((i) => this.#locate(i, kindOf(i.message)));
 	}
 
 	#locate(i: Issue, kind: Mark['kind']) {
@@ -82,6 +90,52 @@ export class Draft {
 	marks = (place: string): Mark[] => this.#shown.filter((i) => i.place === place).map((i) => i.mark);
 	/** Marks that belong to the page and not to one field. */
 	general = $derived(this.#shown.filter((i) => !i.place));
+
+	locate(found: Locations) {
+		this.#boxes = boxesOf(found) ?? this.#boxes;
+	}
+	/** The place in the model's own rows. A row the reviewer added has none. */
+	#origin(place: string): string | undefined {
+		const m = place.match(/^(\d+)(\..+)$/);
+		if (!m) return place;
+		const row = this.#from.get(+m[1]);
+		return row === undefined ? undefined : row + m[2];
+	}
+	#box(place: string): Box | undefined {
+		const origin = this.#origin(place);
+		return origin === undefined ? undefined : this.#boxes?.[origin];
+	}
+	/** The fields were looked for on the photo; those without a box were not found. */
+	get located() {
+		return !!this.#boxes;
+	}
+
+	/** Every field in the order of the form. */
+	fields = $derived.by(() => [
+		...this.head.map((s) => ({ place: s.key, label: s.label })),
+		...this.rows.flatMap((r, n) => this.columns.map((c) => ({ place: `${r}.${c.key}`, label: `${c.label}, baris ${n + 1}` })))
+	]);
+	/** Places that need a look. */
+	todo = $derived.by(() => {
+		const marked = new Set(this.#shown.map((i) => i.place));
+		return this.fields.filter((f) => marked.has(f.place)).map((f) => f.place);
+	});
+	spots = $derived.by(() =>
+		this.fields.flatMap(({ place, label }): Spot[] => {
+			const box = this.#box(place);
+			if (!box) return [];
+			const marks = this.marks(place);
+			return [{ place, box, label, kind: marks.some((m) => m.kind === 'wrong') ? 'wrong' : marks.length ? 'doubt' : 'plain' }];
+		})
+	);
+	/** Looked for, but not found on the photo. A row the reviewer added was never looked for. */
+	lost(place: string): boolean {
+		return !!this.#boxes && this.#origin(place) !== undefined && !this.#box(place);
+	}
+	near(place: string): Box | undefined {
+		const origin = this.#origin(place);
+		return this.#boxes && origin !== undefined ? rowArea(this.#boxes, origin) : undefined;
+	}
 
 	set(place: string, value: unknown) {
 		this.values[place] = value;
