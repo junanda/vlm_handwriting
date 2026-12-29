@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 selesai.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 dan 2 selesai.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
@@ -85,11 +85,11 @@ Contoh `definition`:
 | Daftar nama | array teks | tidak ada |
 | Tekanan darah | teks `120/80` | batas wajar, sudah ada |
 
-**Uang:** model diminta menulis nominal persis seperti di dokumen, lalu kode mengubah `1.500.000` menjadi `1500000`. Bila model langsung menulis angka, nominal itu bisa menjadi `1.5`.
+**Uang:** model diminta menulis nominal persis seperti di dokumen, lalu kode mengubah `1.500.000` menjadi `1500000`. Bila model langsung menulis angka, nominal itu bisa menjadi `1.5`. Nominal yang tidak pasti, misalnya `1.5?0.000` atau `5 jt`, dikosongkan dan halamannya kuning; tulisan aslinya ada di pesannya.
 
 **Pola** ditulis dengan `9` dan `A`, bukan regex, supaya mudah dipakai dan tidak bisa membuat server macet.
 
-**Cek hitungan:** perkalian per baris, jumlah kolom, dan hitungan total. Selisih sampai Rp1 diterima. Yang tidak cocok ditandai sebagai pelanggaran aturan, jadi halamannya merah.
+**Cek hitungan:** perkalian per baris, jumlah kolom, dan hitungan total. Selisih sampai Rp1 diterima. Yang tidak cocok ditandai sebagai pelanggaran aturan, jadi halamannya merah. Hitungan yang memakai nominal kosong dilewati; diskon dan pajak yang kosong dihitung 0.
 
 ## 6. Yang ditambah
 
@@ -137,7 +137,7 @@ Satu commit atau lebih per tahap. Setiap tahap lolos semua tes sebelum lanjut.
 1. **Fondasi.** Tabel, isi awal dari file, versi per halaman, semua pemakai membaca dari database. Tampilan belum berubah.
 2. **Uang dan cek hitungan.** Aturan murni dengan tes, belum terlihat di dashboard.
 3. **API.** Buat, ubah, arsipkan, hak validator, audit.
-4. **Page Jenis dokumen.** Daftar, penyunting, pratinjau, sesuai desain.
+4. **Page Jenis dokumen.** Daftar, penyunting, pratinjau, sesuai desain. Isian uang di Tinjau harus menerima `55.000` sebagai 55000; isian angka yang ada sekarang membacanya sebagai 55.
 5. **Uji dengan foto.** Termasuk penghapusan foto uji setelah 7 hari.
 6. **Percobaan invoice** dengan model asli, lalu dokumentasi.
 

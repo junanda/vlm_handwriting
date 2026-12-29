@@ -380,8 +380,9 @@ Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat A
 app/
   config.py             pengaturan dari environment
   domain/               aturan murni, tanpa I/O
-    validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
+    validator.py        aturan dan cek hitungan per jenis dokumen, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
     document_type.py    definisi jenis dokumen menjadi JSON Schema dan aturan validasi
+    money.py            nominal seperti tertulis menjadi angka
     normalize.py        rapikan output model: kolom kosong, jenis dokumen, tanggal
     confidence.py       confidence per kata dari logprob token
     reading.py          hasil satu panggilan model dan antarmuka PageReader
