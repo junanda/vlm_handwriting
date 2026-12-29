@@ -225,6 +225,7 @@ Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya send
 | `GET /v1/admin/pages` | Semua halaman, dengan filter | Admin, validator |
 | `GET /v1/admin/pages/{id}/events` | Linimasa satu halaman | Admin, validator |
 | `GET /v1/admin/overview` | Jumlah per status dan warna, halaman yang sedang diproses, antrean | Admin, validator |
+| `GET /v1/admin/stats` | Angka 7 hari terakhir untuk kartu Dashboard: dokumen diproses, akurasi, keyakinan OCR, alur kerja, lama tiap tahap | Admin, validator |
 | `GET /v1/admin/stream` | Perubahan halaman secara langsung (Server-Sent Events) | Admin, validator |
 | `GET /v1/admin/health` | PostgreSQL, RabbitMQ, server model, worker, disk, jam | Admin |
 | `GET /v1/admin/logs` | Kejadian proses, dengan filter | Admin |

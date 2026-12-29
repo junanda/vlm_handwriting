@@ -5,6 +5,7 @@
                                       &limit=&offset=
     GET  /v1/admin/pages/{id}/events  timeline of one page
     GET  /v1/admin/overview           counts, pages in progress, queue
+    GET  /v1/admin/stats              figures of the last 7 days for the dashboard cards
     GET  /v1/admin/stream             Server-Sent Events: page changes
   Admins only:
     GET  /v1/admin/health             PostgreSQL, RabbitMQ, model servers, workers, disk, clock
@@ -33,7 +34,7 @@ from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
-from ..services import model_config, monitor, review
+from ..services import model_config, monitor, review, stats
 from . import session, upload
 
 PING_S = 15
@@ -122,6 +123,10 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.get("/v1/admin/overview")
     async def overview(user=Depends(current_user), pool=Depends(db), ch=Depends(mq)):
         return await monitor.overview(pool, ch, s, review.visible_profiles(user, None))
+
+    @app.get("/v1/admin/stats")
+    async def week_stats(user=Depends(current_user), pool=Depends(db)):
+        return await stats.summary(pool, s, review.visible_profiles(user, None))
 
     @app.get("/v1/admin/health", dependencies=[Depends(admin)])
     async def system_health(request: Request, pool=Depends(db), ch=Depends(mq)):

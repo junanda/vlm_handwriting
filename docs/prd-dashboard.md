@@ -206,6 +206,7 @@ Mengikuti lapisan yang ada (`entrypoints` → `services` → `adapters` → `dom
 | `GET /v1/admin/pages` | Daftar semua halaman dengan filter |
 | `GET /v1/admin/pages/{id}/events` | Linimasa satu halaman |
 | `GET /v1/admin/overview` | Angka ringkasan dan halaman yang sedang diproses |
+| `GET /v1/admin/stats` | Angka 7 hari terakhir untuk kartu Dashboard |
 | `GET /v1/admin/health` | Kesehatan sistem, khusus admin |
 | `GET /v1/admin/logs`, `/audit` | Kejadian proses dan audit log |
 | `GET /v1/admin/stream` | Pembaruan langsung lewat Server-Sent Events |

@@ -116,6 +116,9 @@ CREATE OR REPLACE TRIGGER model_config_append_only BEFORE UPDATE OR DELETE ON mo
 -- The version a page was last read with; 0 is the environment, NULL is not read yet or from before this column.
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS config_version integer;
 
+-- Average confidence of the words OCR read, 0 to 1. NULL without an OCR step (Pola 1) or from before this column.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS ocr_confidence double precision;
+
 -- One stored page read with other settings, to compare. Purged by the retention job.
 CREATE TABLE IF NOT EXISTS config_tests (
     test_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),

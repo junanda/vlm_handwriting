@@ -29,7 +29,7 @@ def sha256_file(path: str) -> str:
 
 def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallResult], model: str,
                    extra_issues: list[Issue] | None = None, pipeline: str = "pola1",
-                   ocr_text: str | None = None) -> dict:
+                   ocr_text: str | None = None, ocr_quality: dict | None = None) -> dict:
     primary = calls[0] if calls else None
     mean_prob = primary.mean_token_prob if primary else None
     report = validate(data, profile, mean_prob)
@@ -63,6 +63,7 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
             "warnings": [f"{i.path}: {i.message}" for i in report.issues if i.severity == "warning"],
             # Runtime unreachable / overloaded: the queue retries the page instead of sending it to review.
             "retryable": any(c.transient for c in calls),
+            **(ocr_quality or {}),
         },
     }
 
@@ -159,7 +160,10 @@ def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, 
     mapped = _noted(note, "map", client.map_text(ocr.content, profile, s.vlm_model))
     data = normalize(mapped.data, profile)
     calls = [ocr, mapped]
-    extra = doubtful_words(data, word_confidences(ocr.content, ocr.token_logprobs), s.ocr_word_conf)
+    words = word_confidences(ocr.content, ocr.token_logprobs)
+    extra = doubtful_words(data, words, s.ocr_word_conf)
+    ocr_quality = {"ocr_confidence": round(sum(p for _, p in words) / len(words), 4) if words else None,
+                   "ocr_doubts": len(extra)}  # fields holding a word under the limit
     if profile.get("self_consistency") and mapped.data is not None:
         direct = _noted(note, "compare", client.extract_vlm(image_path, profile))
         calls.append(direct)
@@ -167,4 +171,4 @@ def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, 
             for path in diff_leaves(data, normalize(direct.data, profile)):
                 extra.append(Issue(path, "OCR dan pembacaan langsung berbeda", kind="doubt"))
     return _checked(note, image_path, profile, data, calls, f"{s.ocr_model} + {s.vlm_model}", extra,
-                    pipeline="pola2", ocr_text=ocr.content)
+                    pipeline="pola2", ocr_text=ocr.content, ocr_quality=ocr_quality)

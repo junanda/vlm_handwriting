@@ -9,7 +9,7 @@ Kode memakai asyncpg dengan SQL langsung, bukan SQLAlchemy atau ORM lain. Bentuk
 | Yang ditentukan | Tempat |
 | :-- | :-- |
 | Tabel, indeks, trigger | `SCHEMA` di `app/adapters/db/connection.py` |
-| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `events.py`, `users.py`, `model_config.py`, `audit.py` |
+| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `stats.py`, `events.py`, `users.py`, `model_config.py`, `audit.py` |
 | Isi permintaan HTTP | Model Pydantic di `app/entrypoints/review_routes.py` dan `admin_routes.py` |
 | Isian tiap jenis buku | JSON Schema di `schemas/*.json` |
 
@@ -102,6 +102,7 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | `review_note` | text | Catatan, misalnya alasan foto ulang |
 | `review_version` | integer | Naik setiap keputusan; mencegah dua validator saling menimpa |
 | `config_version` | integer | Versi `model_config` saat terakhir dibaca; `0` berarti environment. Kosong bila belum dibaca |
+| `ocr_confidence` | double precision | Rata-rata keyakinan kata dari model OCR, 0 sampai 1. Kosong pada Pola 1 dan halaman yang dibaca sebelum kolom ini ada |
 | `photo_deleted_at` | timestamp with time zone | Waktu foto dihapus job retensi. Barisnya tetap ada |
 
 ```mermaid

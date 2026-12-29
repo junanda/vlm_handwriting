@@ -79,6 +79,7 @@ def test_pola2_reads_then_maps(fake):
     assert env["pipeline"] == "pola2" and env["model"] == "glm-ocr + qwen" and env["ocr_text"] == OCR_TEXT
     assert env["document_metadata"]["review_gate"] == "green"
     assert env["quality"]["latency_s"] == 2.0
+    assert env["quality"]["ocr_confidence"] == 0.999 and env["quality"]["ocr_doubts"] == 0
 
 
 def test_low_confidence_ocr_word_marks_its_field(fake):
@@ -89,6 +90,7 @@ def test_low_confidence_ocr_word_marks_its_field(fake):
     meta = env["document_metadata"]
     assert meta["review_gate"] == "yellow"
     assert meta["review_reasons"] == ["extracted_records[0].aktivitas_atau_temuan: OCR ragu membaca 'trafo' (0.42)"]
+    assert env["quality"]["ocr_doubts"] == 1 and 0.9 < env["quality"]["ocr_confidence"] < 0.999
 
 
 def test_health_profile_compares_with_a_direct_reading(fake):
@@ -116,7 +118,7 @@ def test_ocr_failure_falls_back_to_pola1(fake):
     FakeClient.script = {"ocr": looped, "vlm": ok(LOGBOOK)}
     env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
     assert [c[0] for c in FakeClient.calls] == ["ocr", "vlm"]
-    assert env["pipeline"] == "pola1" and env["model"] == "qwen"
+    assert env["pipeline"] == "pola1" and env["model"] == "qwen" and "ocr_confidence" not in env["quality"]
     assert any("dibaca dengan Pola 1" in w for w in env["quality"]["warnings"])
     assert env["document_metadata"]["review_gate"] == "green"
 
