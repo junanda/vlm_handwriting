@@ -25,11 +25,23 @@ export interface Overview {
 	pages: Partial<Record<Status, number>>;
 	gates: Record<Gate, number>;
 	todo: Record<Gate, number>;
-	processing: { page_id: string; profile: string; attempts: number; started_at: string; running_s: number }[];
+	processing: { page_id: string; profile: string; attempts: number; started_at: string; running_s: number; stage: string | null; steps: string[] }[];
 	waiting: number | null;
 	schedule_window: string | null;
 	processing_now_allowed: boolean;
 	next_window_start: string | null;
+}
+
+/** /v1/admin/stats: today and the six days before it. */
+export interface Stats {
+	since: string;
+	processed: { total: number; previous: number; gates: Record<Gate, number>; by_day: ({ date: string } & Record<Gate, number>)[] };
+	accuracy: { pages: number; correct: number; fields: number };
+	ocr_confidence: { mean: number | null; pages: number; doubtful_pages: number; limit: number };
+	workflow: Record<'received' | 'done' | 'running' | 'stuck', number>;
+	pipeline: Record<'reading' | 'review' | 'approved' | 'accepted', number>;
+	exceptions: Record<'doubtful' | 'broken_rules' | 'unread' | 'rephoto', number>;
+	stages: { stage: string; seconds: number }[];
 }
 
 export interface Health {
@@ -71,7 +83,7 @@ export interface AuditEntry {
 	detail: { changed?: string[] };
 }
 
-type Properties = Record<string, unknown>;
+type Properties = Record<string, FieldSchema>;
 
 export interface PageData {
 	document_type?: unknown;
@@ -83,6 +95,24 @@ export interface PageData {
 export interface Issue {
 	path: string;
 	message: string;
+	/** Only in a check of edited data: `doubt` is what a model was unsure of, the rest breaks a rule. */
+	kind?: string;
+}
+
+export interface FieldSchema {
+	type?: string | string[];
+	enum?: string[];
+	description?: string;
+}
+
+/** One page of the review queue. */
+export interface QueueItem extends PageState {
+	profile: string;
+	priority: string;
+	created_at: string;
+	reviewed_by: string | null;
+	reviewed_at: string | null;
+	n_issues: number;
 }
 
 export interface PageDetail {
@@ -96,6 +126,8 @@ export interface PageDetail {
 		reviewed_by: string | null;
 		reviewed_at: string | null;
 		photo_deleted_at: string | null;
+		/** Raised by every decision; a decision on an older version is refused. */
+		version: number;
 		/** 0: the server's own settings; null: not known. */
 		config_version: number | null;
 	};
@@ -103,7 +135,7 @@ export interface PageDetail {
 		name: string;
 		project_name: string;
 		output_schema: {
-			properties: { header_context?: { properties?: Properties }; extracted_records: { items: { properties: Properties } } };
+			properties: { document_type: FieldSchema; page_number_detected: FieldSchema; header_context?: { properties?: Properties }; extracted_records: { items: { properties: Properties } } };
 		};
 	};
 	model: { data: PageData; name: string | null; pipeline: 'pola1' | 'pola2'; ocr_text: string | null };

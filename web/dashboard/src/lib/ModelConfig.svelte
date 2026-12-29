@@ -3,6 +3,7 @@
 	import { api } from './api';
 	import ModelForm from './ModelForm.svelte';
 	import { EDITABLE, NAMES, PATTERNS, valueText, versionName } from './settings';
+	import Tag from './Tag.svelte';
 	import { dateTime, shortName } from './text';
 	import type { Config } from './types';
 
@@ -93,7 +94,8 @@
 {:else if !config}
 	<p class="muted">Memuat pengaturan...</p>
 {:else}
-	<p class="intro">
+	<div class="intro">
+	<p>
 		{#if current && !config.problem}
 			Yang berlaku sekarang: <strong>versi {current.version}</strong>, disimpan {current.by} pada {dateTime(current.at)}{current.environment
 				? ', mengikuti pengaturan server'
@@ -120,6 +122,8 @@
 		{#if !online.length}<p class="notice">Tidak ada worker yang berjalan, jadi halaman tidak dibaca dan pengaturan tidak bisa diuji.</p>{/if}
 	</div>
 
+	</div>
+
 	{#key config.latest}
 		<ModelForm
 			{config}
@@ -131,43 +135,39 @@
 		/>
 	{/key}
 
-	<section aria-labelledby="history-title">
+	<section class="card w4" aria-labelledby="history-title">
 		<h2 id="history-title">Riwayat</h2>
 		{#if config.history.length}
-			<div class="scroll">
-				<table>
-					<thead><tr><th>Versi</th><th>Disimpan</th><th>Perubahan</th><th><span class="visually-hidden">Tindakan</span></th></tr></thead>
-					<tbody>
-						{#each config.history as h (h.version)}
-							<tr>
-								<th scope="row" class="num">{h.version}</th>
-								<td>{h.by}, {dateTime(h.at)}</td>
-								<td>
-									{#if h.environment}<p>Kembali mengikuti pengaturan server</p>{:else if h.restored_from}<p>Kembali ke versi {h.restored_from}</p>{/if}
-									{#each Object.entries(h.changes) as [name, [from, to]] (name)}
-										<p>{NAMES[name] ?? name}: {valueText(name, from)} menjadi <strong>{valueText(name, to)}</strong></p>
-									{/each}
-								</td>
-								<td>{#if h.version === config.version}Berlaku sekarang{:else if !h.environment}{@render restoreButton(h.version)}{/if}</td>
-							</tr>
+			<ol class="history">
+				{#each config.history as h (h.version)}
+					<li>
+						<strong>Versi {h.version}</strong>
+						{#if h.environment}<p>Kembali mengikuti pengaturan server</p>{:else if h.restored_from}<p>Kembali ke versi {h.restored_from}</p>{/if}
+						{#each Object.entries(h.changes) as [name, [from, to]] (name)}
+							<p>{NAMES[name] ?? name}: {valueText(name, from)} menjadi <strong>{valueText(name, to)}</strong></p>
 						{/each}
-						{#if !current?.environment}
-							<tr>
-								<th scope="row">Server</th>
-								<td><code>/etc/ocr/ocr.env</code></td>
-								<td>Pengaturan bawaan server</td>
-								<td>{@render restoreButton(0)}</td>
-							</tr>
+						<p class="muted">{h.by}, {dateTime(h.at)}</p>
+						{#if h.version === config.version}
+							<Tag tone="green" text="Berlaku sekarang" />
+						{:else if !h.environment}
+							{@render restoreButton(h.version)}
 						{/if}
-					</tbody>
-				</table>
-			</div>
+					</li>
+				{/each}
+				{#if !current?.environment}
+					<li>
+						<strong>Pengaturan bawaan server</strong>
+						<p class="muted"><code>/etc/ocr/ocr.env</code></p>
+						{@render restoreButton(0)}
+					</li>
+				{/if}
+			</ol>
 		{:else}
 			<p class="muted">Belum ada perubahan dari dashboard. Setiap perubahan yang disimpan tercatat di sini dan bisa dipakai lagi.</p>
 		{/if}
 	</section>
 
-	<section aria-labelledby="book-title">
+	<section class="card w5" aria-labelledby="book-title">
 		<h2 id="book-title">Per jenis buku</h2>
 		{#if ownPattern.length}<p class="muted">Cara baca yang diatur di skema bukunya tidak ikut berubah dari sini.</p>{/if}
 		<div class="scroll">
@@ -186,7 +186,7 @@
 		</div>
 	</section>
 
-	<section aria-labelledby="fixed-title">
+	<section class="card w7" aria-labelledby="fixed-title">
 		<h2 id="fixed-title">Hanya bisa diubah di server</h2>
 		<p class="muted">Sunting <code>/etc/ocr/ocr.env</code>, lalu jalankan ulang API dan worker.</p>
 		<div class="scroll">
@@ -212,26 +212,32 @@
 <style>
 	.intro,
 	[role='status'] {
-		margin-bottom: 16px;
-	}
-	[role='status'] {
 		display: grid;
-		gap: 8px;
+		gap: 10px;
+	}
+	[role='status']:not(:has(p)) {
+		display: none;
 	}
 	.saved {
 		color: var(--green);
 		font-weight: 600;
+	}
+	h2 {
+		margin-bottom: 12px;
+	}
+	li {
+		overflow-wrap: anywhere;
+	}
+	/* Names of settings stay in one piece; the table scrolls when they do not fit. */
+	td code {
+		overflow-wrap: normal;
 	}
 	tbody th {
 		font-weight: 400;
 		color: var(--ink);
 		font-size: 1rem;
 	}
-	td {
-		overflow-wrap: anywhere;
-		vertical-align: top;
-	}
-	tbody th {
+	tbody :is(th, td) {
 		vertical-align: top;
 	}
 	.ask {
@@ -242,8 +248,5 @@
 	.other {
 		color: var(--yellow);
 		font-weight: 600;
-	}
-	section {
-		margin-top: 36px;
 	}
 </style>

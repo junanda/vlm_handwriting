@@ -1,9 +1,17 @@
 <script lang="ts">
 	import AdminOnly from '#lib/AdminOnly.svelte';
+	import Health from '#lib/Health.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import Log from '#lib/Log.svelte';
+	import Reading from '#lib/Reading.svelte';
+	import StageTimes from '#lib/StageTimes.svelte';
 </script>
 
-<svelte:head><title>{live.todo ? `(${live.todo}) ` : ''}Proses - Dashboard OCR</title></svelte:head>
+<svelte:head><title>{live.todo ? `(${live.todo}) ` : ''}Proses - OCR-VLM System</title></svelte:head>
 
-<AdminOnly title="Log proses"><Log /></AdminOnly>
+<AdminOnly title="Proses" intro="Yang sedang dikerjakan sistem, dan apa yang bermasalah.">
+	<Health />
+	<Reading />
+	<StageTimes />
+	<Log />
+</AdminOnly>

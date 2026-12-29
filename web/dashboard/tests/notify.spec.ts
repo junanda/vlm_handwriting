@@ -3,7 +3,7 @@ import { chooser, failOnPageErrors, login, PASSWORD, photo } from './helpers.ts'
 
 failOnPageErrors();
 
-const toast = (page: Page) => page.getByRole('status').filter({ hasText: 'baru perlu dicek' });
+const toast = (page: Page) => page.getByRole('status').locator('.toast').filter({ hasText: 'baru perlu dicek' });
 
 /** Sends photos as `name` without opening the dashboard; `shade` 20 needs a check, 200 does not. */
 async function send(page: Page, name: string, files: [string, number][], profile = 'logbook_operasional') {
@@ -99,6 +99,7 @@ test('notifikasi browser: dinyalakan pengguna, tanpa isi halaman, bisa dimatikan
 	expect(await shown()).toEqual([]); // not asked for
 	await page.getByRole('button', { name: 'Tutup' }).click();
 
+	await page.getByRole('button', { name: /^Pemberitahuan/ }).click();
 	await page.getByRole('button', { name: 'Nyalakan notifikasi' }).click();
 	await expect(page.getByText('Notifikasi browser aktif')).toBeVisible();
 	const second = await send(page, 'kepala', [['b2.jpg', 20], ['b3.jpg', 20]]);
@@ -127,7 +128,7 @@ test('masalah sistem diperingatkan ke admin setelah dua kali terlihat, dan hilan
 		await r.fulfill({ response: res, json: body });
 	});
 	await login(page, 'kepala');
-	await expect(page.getByText('4 halaman menunggu')).toBeVisible();
+	await page.getByRole('button', { name: /^Pemberitahuan/ }).click();
 	await page.getByRole('button', { name: 'Nyalakan notifikasi' }).click();
 	const warning = page.getByText('Ada masalah: server model VLM tidak menjawab, antrean tidak bergerak.');
 	await expect(warning).toHaveCount(0); // seen once: may be a moment
@@ -136,8 +137,10 @@ test('masalah sistem diperingatkan ke admin setelah dua kali terlihat, dan hilan
 	await page.clock.runFor(31_000);
 	const alarms = (await shown()).filter((n) => n.title.includes('masalah'));
 	expect(alarms).toHaveLength(1); // not repeated while it lasts
+	await page.getByRole('link', { name: 'Proses' }).click();
+	await expect(page.getByText('4 halaman menunggu')).toBeVisible();
 	await page.getByRole('link', { name: 'Data', exact: true }).click();
-	await expect(page.getByRole('link', { name: 'Lihat kesehatan sistem' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Lihat kondisi sistem' })).toBeVisible();
 	ok = true;
 	await page.clock.runFor(31_000);
 	await expect(page.getByText('Ada masalah')).toHaveCount(0);

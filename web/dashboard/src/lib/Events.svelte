@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { session } from './session.svelte';
+	import Tag from './Tag.svelte';
 	import { dateTimeSeconds, LEVELS, seconds, STAGES } from './text';
 	import type { PageEvent } from './types';
 
@@ -9,33 +10,27 @@
 </script>
 
 <div class="scroll">
-	<table>
+	<table class="stack-table">
 		<thead>
-			<tr>
-				<th>Waktu</th>
-				{#if pages}<th>Halaman</th>{/if}
-				<th>Tahap</th><th>Lama</th><th>Percobaan</th><th>Keterangan</th>
-			</tr>
+			<tr><th>Waktu</th><th>{pages ? 'Tahap dan halaman' : 'Tahap'}</th><th>Keterangan</th><th>Lama</th></tr>
 		</thead>
 		<tbody>
 			{#each events as e (e.id)}
 				<tr>
 					<td class="num nowrap">{dateTimeSeconds(e.at)}</td>
-					{#if pages}
-						<td>
-							{#if e.page_id}
-								<a class="num" href={resolve('/data/[id]', { id: e.page_id })}>{e.page_id.slice(0, 8)}</a>
-								<span class="muted">{e.profile ? session.projectName(e.profile) : ''}</span>
-							{/if}
-						</td>
-					{/if}
-					<td>{STAGES[e.stage] ?? e.stage}</td>
-					<td class="num nowrap">{e.duration_s === null ? '' : seconds(e.duration_s)}</td>
-					<td class="num">{e.attempt === null ? '' : `ke-${e.attempt}`}</td>
 					<td>
-						{#if e.level !== 'info'}<strong class={e.level}>{LEVELS[e.level]}</strong>{/if}
-						{e.message}
+						{STAGES[e.stage] ?? e.stage}
+						{#if pages && e.page_id}
+							<a class="num" href={resolve('/data/[id]', { id: e.page_id })}>{e.page_id.slice(0, 8)}</a>
+							<span class="muted">{e.profile ? session.projectName(e.profile) : ''}</span>
+						{/if}
 					</td>
+					<td>
+						{#if e.level !== 'info'}<Tag tone={e.level === 'error' ? 'red' : 'yellow'} text={LEVELS[e.level]} />{/if}
+						{e.message}
+						{#if e.attempt && e.attempt > 1}<span class="muted">(percobaan ke-{e.attempt})</span>{/if}
+					</td>
+					<td class="num nowrap">{e.duration_s === null ? '' : seconds(e.duration_s)}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -46,10 +41,15 @@
 	.nowrap {
 		white-space: nowrap;
 	}
-	.warning {
-		color: var(--yellow);
+	td {
+		overflow-wrap: anywhere;
 	}
-	.error {
-		color: var(--red);
+	@media (max-width: 640px) {
+		td:nth-child(3) {
+			grid-column: 1 / -1;
+		}
+		td:nth-child(4) {
+			text-align: right;
+		}
 	}
 </style>

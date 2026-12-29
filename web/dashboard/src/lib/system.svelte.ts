@@ -50,7 +50,7 @@ class System {
 			const now = problemsOf(health);
 			const lasting = now.filter((p) => this.#before.includes(p));
 			const added = lasting.filter((p) => !this.problems.includes(p));
-			if (added.length && !document.hasFocus()) notify.show('Dashboard OCR: ada masalah', added.join(', '), `ocr-masalah-${added.join()}`);
+			if (added.length && !document.hasFocus()) notify.show('OCR-VLM System: ada masalah', added.join(', '), `ocr-masalah-${added.join()}`);
 			this.#before = now;
 			this.problems = lasting;
 		} catch (e) {

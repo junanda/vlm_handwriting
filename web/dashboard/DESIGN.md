@@ -43,8 +43,8 @@ Akurasi ekstraksi hanya menghitung halaman yang dicek orang, dan yang dicek teru
 | :-- | :-- | :-- |
 | Masuk | Formulir | Gambar tulisan menjadi isian, dengan tanda halaman; tanpa pendaftaran karena akun dibuat admin |
 | Dashboard | Menunggu dicek | Setiap warna di grafik menjelaskan artinya |
-| Tinjau | Isian yang disorot | Antrean, foto, dan isian berdampingan; di HP foto tetap di atas isian. Isian yang dipilih ditandai di foto |
-| Unggah | Kotak unggah | Jenis buku dipilih dulu; setiap foto punya status sendiri |
+| Tinjau | Isian yang disorot | Antrean, foto, dan isian berdampingan; di HP foto tetap di atas isian. Letak isian di foto ditandai di Fase 2 |
+| Unggah | Kotak unggah | Jenis buku dipilih dulu; setiap foto punya status sendiri; yang sedang dibaca selalu tampil |
 | Proses | Bagian yang bermasalah | Tahap halaman yang sedang dibaca, dan lama tiap tahap |
 | Model | Cara membaca | Kedua pola digambar sebagai urutan; uji dulu, baru simpan |
 
@@ -86,6 +86,7 @@ Susunan kartu mengikuti lebar wadahnya (container query), bukan lebar jendela.
 
 ## Wajib di setiap layar
 
+- Tautan tebal tanpa garis bawah; garis muncul saat ditunjuk. Tautan ke halaman lengkap sebuah kartu ("Lihat semua") memakai `.more` dengan panah kecil, supaya beda dari tombol.
 - Keadaan kosong, memuat, dan gagal, masing-masing menyebut sebab dan langkah berikutnya.
 - Kontras teks minimal 4,5 dan bentuk minimal 3. `design/index.html` menghitungnya langsung dari `theme.css`.
 - Sasaran sentuh minimal 44 px; bisa dipakai dengan keyboard; Esc menutup panel dan menu.

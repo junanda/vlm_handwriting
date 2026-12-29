@@ -32,10 +32,10 @@ test('20 berkas: 19 selesai dibaca, PDF ditolak dengan alasan', async ({ page })
 	await expect(page).toHaveTitle(/^\(2\) /);
 
 	// Changing menu keeps the list.
-	await page.getByRole('link', { name: 'Ringkasan' }).click();
+	await page.getByRole('link', { name: 'Dashboard' }).click();
 	await expect(page.getByTestId('todo')).toHaveText('2');
-	await expect(page.getByText('Kesehatan sistem')).toHaveCount(0); // admins only
-	await page.getByRole('link', { name: 'Unggah' }).click();
+	await expect(page.getByText('Kondisi sistem')).toHaveCount(0); // admins only
+	await page.getByRole('link', { name: 'Unggah', exact: true }).click();
 	await expect(row(page, 'surat.pdf')).toBeVisible();
 });
 
@@ -62,11 +62,12 @@ test('gagal karena jaringan bisa diulang per berkas', async ({ page }) => {
 
 test('admin harus memilih jenis buku, dan melihat kesehatan sistem', async ({ page }) => {
 	await login(page, 'kepala');
-	const health = page.getByRole('region', { name: 'Kesehatan sistem' });
+	const health = page.getByRole('region', { name: 'Kondisi sistem' });
 	await expect(health.getByText('Tidak menjawab')).toBeVisible(); // no model server in this test
 	await expect(health.locator('dt').first()).toHaveText('Server model VLM'); // problems first
+	await page.getByRole('link', { name: 'Proses' }).click();
 	await expect(health).toContainText('1 berjalan');
-	await page.getByRole('link', { name: 'Unggah' }).click();
+	await page.getByRole('link', { name: 'Unggah', exact: true }).click();
 	await page.getByRole('button', { name: 'Pilih foto' }).click();
 	await expect(page.getByRole('alert')).toHaveText('Pilih jenis buku dulu.');
 	await expect(page.getByLabel('Jenis buku')).toBeFocused();
@@ -115,7 +116,13 @@ test('layar HP: tidak ada yang keluar dari lebar layar', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 700 });
 	await login(page, 'kepala');
 	await expect(page.getByText('Penyimpanan foto')).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Model' })).toBeInViewport({ ratio: 1 }); // every menu within reach
+	// Menus that do not fit in the bottom bar, and signing out, are in the drawer.
+	await page.getByRole('button', { name: 'Menu', exact: true }).click();
+	const drawer = page.getByRole('dialog', { name: 'Menu' });
+	await expect(drawer.getByRole('button', { name: 'Keluar' })).toBeInViewport({ ratio: 1 });
+	await drawer.getByRole('link', { name: 'Model' }).click();
+	await expect(drawer).toBeHidden();
+	await expect(page).toHaveURL(/model$/);
 	for (const path of ['/admin/', '/admin/unggah', '/admin/data', '/admin/proses', '/admin/model']) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -218,4 +225,36 @@ test('proses dan model: admin melihat, validator tidak', async ({ page }) => {
 	await login(page, 'rina', '/admin/proses');
 	await expect(page.getByText('Menu ini hanya untuk admin.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Model' })).toHaveCount(0);
+});
+
+test('dashboard: angka 7 hari, penjelasan warna grafik, dan data yang belum ada', async ({ page }) => {
+	await login(page, 'rina');
+	await readPage(page, 'grafik.jpg', 20);
+	await page.getByRole('link', { name: 'Dashboard' }).click();
+	const today = page.getByRole('region', { name: 'Halaman dibaca per hari' }).getByRole('button').last();
+	await expect(today).toHaveAccessibleName(/[1-9]\d* kuning/);
+	// The bars grow at first, which moves the colours under a pointer that stands still.
+	await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished)));
+	await today.locator('[data-gate=yellow]').hover();
+	await expect(page.locator('.tip')).toContainText('Ada isian yang diragukan');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('.tip')).toHaveCount(0);
+	// The stand-in model does not report how sure OCR was; that must not look like 0%.
+	await expect(page.getByRole('region', { name: 'Keyakinan OCR' })).toContainText('Belum ada data');
+	await page.getByRole('region', { name: 'Hasil baca' }).getByRole('link', { name: /Kuning/ }).click();
+	await expect(page).toHaveURL(/gate=yellow&dari=\d{4}-\d\d-\d\d$/);
+	await expect(page.getByText('Kuning: perlu dicek').first()).toBeVisible();
+});
+
+test('keluar dari menu, lalu halaman masuk menjelaskan', async ({ page }) => {
+	await login(page, 'rina');
+	await page.getByRole('button', { name: 'Keluar' }).click();
+	await expect(page.getByText('Anda sudah keluar.')).toBeVisible();
+	await page.getByLabel('Password').fill('salah');
+	await page.getByRole('button', { name: /Tampilkan/ }).click();
+	await expect(page.getByLabel('Password')).toHaveAttribute('type', 'text');
+	await page.getByLabel('Nama pengguna').fill('rina');
+	await page.getByRole('button', { name: 'Masuk' }).click();
+	await expect(page.getByRole('alert')).not.toBeEmpty();
+	await expect(page.getByLabel('Password')).toHaveAttribute('aria-invalid', 'true');
 });

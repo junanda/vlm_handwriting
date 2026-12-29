@@ -23,7 +23,9 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 16px;
-		margin-top: 14px;
-		font-size: 0.95rem;
+		margin-top: 12px;
+		padding-top: 12px;
+		font-size: 0.93rem;
+		border-top: 1px solid var(--line);
 	}
 </style>

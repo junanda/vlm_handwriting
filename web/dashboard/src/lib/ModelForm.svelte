@@ -2,13 +2,22 @@
 	import { onMount, untrack } from 'svelte';
 	import { api } from './api';
 	import ConfigTest from './ConfigTest.svelte';
-	import { EDITABLE, NAMES, PATTERNS, valuesOf, valueText } from './settings';
+	import { EDITABLE, NAMES, valuesOf, valueText } from './settings';
 	import type { Config, ModelServer } from './types';
 
 	let { config, onsaved, onreload }: { config: Config; onsaved: (c: Config) => void; onreload: () => void } = $props();
 
 	// The parent makes a new form for every version, so the starting values never change under the user.
 	const start = untrack(() => valuesOf(config));
+	const PATTERN_CARDS = [
+		{ value: 'pola1', name: 'Pola 1: sekali baca', text: 'Model VLM membaca foto dan langsung mengisi data.', steps: ['Foto', 'Model VLM', 'Data'] },
+		{
+			value: 'pola2',
+			name: 'Pola 2: OCR dulu',
+			text: 'Ada keyakinan per kata, jadi isian yang ragu bisa ditandai.',
+			steps: ['Foto', 'Model OCR', 'Model VLM', 'Data']
+		}
+	] as const;
 	const draft = $state({ ...start });
 	const changed = $derived(EDITABLE.filter((k) => draft[k] !== start[k]));
 
@@ -90,19 +99,26 @@
 	</div>
 {/snippet}
 
-<form bind:this={form} onsubmit={save}>
-	<fieldset>
+<form class="card w8" bind:this={form} onsubmit={save}>
+	<fieldset class="choice">
 		<legend>{NAMES.pipeline_mode}</legend>
-		{#each Object.entries(PATTERNS) as [value, name] (value)}
-			<label class="radio"><input type="radio" name="pipeline_mode" {value} bind:group={draft.pipeline_mode} /> {name}</label>
+		{#each PATTERN_CARDS as p (p.value)}
+			<label>
+				<input type="radio" name="pipeline_mode" value={p.value} bind:group={draft.pipeline_mode} />
+				<strong>{p.name}</strong>
+				<span class="muted">{p.text}</span>
+				<ol class="steps">
+					{#each p.steps as step (step)}<li>{step}</li>{/each}
+				</ol>
+			</label>
 		{/each}
 	</fieldset>
-	<fieldset class="grid">
+	<fieldset class="group">
 		<legend>Model VLM</legend>
 		{@render stage('vlm', draft.vlm_base_url)}
 		{@render number('img_max_side', 512, 4096, 1)}
 	</fieldset>
-	<fieldset class="grid">
+	<fieldset class="group">
 		<legend>Model OCR, hanya dipakai di Pola 2</legend>
 		{@render stage('ocr', draft.ocr_base_url)}
 		{@render number('ocr_max_side', 512, 4096, 1)}
@@ -132,63 +148,18 @@
 
 <style>
 	form {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 20px;
-	}
-	fieldset {
-		margin: 0;
-		padding: 0;
-		border: 0;
-		min-width: 0;
-	}
-	legend {
-		padding: 0;
-		margin-bottom: 8px;
-		font-weight: 700;
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-		gap: 14px 20px;
-		align-items: start;
-	}
-	.field {
-		display: grid;
-		gap: 4px;
-		min-width: 0;
-		font-size: 0.9rem;
-	}
-	.field :is(input, select) {
-		font-size: 1rem;
-	}
-	.radio {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 44px;
-		font-size: 1rem;
-	}
-	.radio input {
-		width: 20px;
-		min-height: 20px;
-		margin: 0;
-		accent-color: var(--accent);
+		align-self: start;
 	}
 	small {
 		display: block;
-		color: var(--muted);
 		overflow-wrap: anywhere;
-	}
-	.before {
-		color: var(--yellow);
-		font-weight: 600;
 	}
 	.save {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+		margin-top: 18px;
 	}
 	.save p {
 		flex: 1 1 280px;
