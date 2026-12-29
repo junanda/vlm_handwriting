@@ -1,7 +1,11 @@
+import type { Issue } from './types';
+
 export class ApiError extends Error {
 	constructor(
 		readonly status: number, // 0: the server was not reached
-		message: string
+		message: string,
+		/** Fields that break a rule, when the server refused a decision because of them. */
+		readonly issues?: Issue[]
 	) {
 		super(message);
 	}
@@ -16,6 +20,8 @@ export const setOnExpired = (fn: () => void) => (onExpired = fn);
 export function errorFrom(status: number, body: unknown): ApiError {
 	const detail = (body as { detail?: unknown } | null)?.detail;
 	if (typeof detail === 'string') return new ApiError(status, detail);
+	const rich = detail as { message?: unknown; issues?: Issue[] } | undefined;
+	if (typeof rich?.message === 'string') return new ApiError(status, rich.message, rich.issues);
 	if (status === 0) return new ApiError(0, UNREACHABLE);
 	return new ApiError(status, `Server menjawab dengan kesalahan (HTTP ${status}).`);
 }

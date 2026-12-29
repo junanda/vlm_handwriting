@@ -5,6 +5,13 @@ const dayTime = new Intl.DateTimeFormat('id-ID', { weekday: 'long', hour: '2-dig
 const number = new Intl.NumberFormat('id-ID');
 const decimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 
+const ratio = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 0 });
+
+/** 389 of 412 -> "94,4%" */
+export const percent = (n: number, of = 1) => ratio.format(n / of);
+export const wholePercent = (n: number, of = 1) => whole.format(of ? n / of : 0);
+
 export const clock = (d: Date) => time.format(d);
 export const dayClock = (iso: string) => dayTime.format(new Date(iso));
 export const count = (n: number | undefined) => number.format(n ?? 0);
@@ -25,15 +32,22 @@ export function duration(seconds: number): string {
 	return m < 60 ? `${m} menit ${s % 60} detik` : `${Math.floor(m / 60)} jam ${m % 60} menit`;
 }
 
-export type Tone = 'plain' | 'green' | 'yellow' | 'red';
+export type Tone = 'wait' | 'run' | 'green' | 'yellow' | 'red';
 
-const GATES = { green: 'Hijau', yellow: 'Kuning', red: 'Merah' };
+export const GATES = { green: 'Hijau', yellow: 'Kuning', red: 'Merah' };
+
+/** What each colour means for the person reading a chart. */
+export const MEANING = {
+	green: 'Semua isian terbaca dan sesuai aturan. Selesai tanpa dicek; sebagian kecil diambil sebagai sampel.',
+	yellow: 'Ada isian yang diragukan, misalnya katanya kurang jelas. Cocokkan isian yang disorot dengan foto.',
+	red: 'Ada isian yang melanggar aturan, misalnya jam 25:10. Cek seluruh halaman.'
+};
 
 export function pageLabel(p: PageState): { text: string; tone: Tone } {
 	// Once a person has decided, nothing is left to check; the colour still tells how the reading went.
 	if (p.review_status && p.gate) return { text: p.status === 'failed' ? 'Gagal dibaca' : GATES[p.gate], tone: p.gate };
-	if (p.status === 'queued') return { text: 'Menunggu giliran', tone: 'plain' };
-	if (p.status === 'processing') return { text: 'Sedang dibaca', tone: 'plain' };
+	if (p.status === 'queued') return { text: 'Menunggu giliran', tone: 'wait' };
+	if (p.status === 'processing') return { text: 'Sedang dibaca', tone: 'run' };
 	if (p.status === 'failed') return { text: 'Gagal dibaca, perlu dicek', tone: 'red' };
 	if (p.gate === 'green') return { text: 'Hijau: selesai', tone: 'green' };
 	if (p.gate === 'yellow') return { text: 'Kuning: perlu dicek', tone: 'yellow' };
@@ -65,6 +79,15 @@ export const STAGES: Record<string, string> = {
 	done: 'Selesai',
 	failed: 'Gagal'
 };
+/** What a person did with a page, from the audit log. */
+export const ACTIONS: Record<string, string> = {
+	view: 'membuka halaman',
+	approve: 'menyetujui',
+	rephoto: 'meminta foto ulang',
+	upload: 'mengunggah',
+	config_test: 'memakai halaman ini untuk menguji pengaturan model',
+	photo_delete: 'menghapus foto sesuai aturan retensi'
+};
 export const LEVELS: Record<string, string> = { info: 'Info', warning: 'Peringatan', error: 'Error' };
 
 export const reviewLabel = (status: 'approved' | 'rephoto') => (status === 'approved' ? 'Disetujui' : 'Diminta foto ulang');
@@ -83,3 +106,6 @@ export function query(params: Record<string, string | number | undefined>): stri
 			.map(([k, v]) => [k, String(v)])
 	).toString();
 }
+
+/** Messages from the server start in lower case. */
+export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

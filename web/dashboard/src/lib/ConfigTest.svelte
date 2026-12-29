@@ -183,12 +183,9 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
+		margin-top: 22px;
 		padding-top: 18px;
 		border-top: 1px solid var(--line);
-	}
-	h3 {
-		margin: 0;
-		font-size: 1rem;
 	}
 	.pick {
 		display: flex;
@@ -197,14 +194,7 @@
 		gap: 10px;
 	}
 	.field {
-		display: grid;
-		gap: 4px;
 		flex: 1 1 280px;
-		min-width: 0;
-		font-size: 0.9rem;
-	}
-	select {
-		font-size: 1rem;
 	}
 	[role='status'] {
 		display: grid;

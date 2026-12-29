@@ -9,17 +9,8 @@
 	import Photo from '#lib/Photo.svelte';
 	import Tag from '#lib/Tag.svelte';
 	import { versionName } from '#lib/settings.ts';
-	import { dateTime, pageLabel, reviewLabel, seconds, shortName } from '#lib/text.ts';
+	import { ACTIONS, dateTime, pageLabel, reviewLabel, seconds, shortName } from '#lib/text.ts';
 	import type { AuditEntry, PageDetail, PageEvent } from '#lib/types.ts';
-
-	const ACTIONS: Record<string, string> = {
-		view: 'membuka halaman',
-		approve: 'menyetujui',
-		rephoto: 'meminta foto ulang',
-		upload: 'mengunggah',
-		config_test: 'memakai halaman ini untuk menguji pengaturan model',
-		photo_delete: 'menghapus foto sesuai aturan retensi'
-	};
 
 	const id = $derived(page.params.id!);
 	let detail = $state.raw<PageDetail>();
@@ -84,10 +75,10 @@
 </script>
 
 <svelte:head>
-	<title>{live.todo ? `(${live.todo}) ` : ''}{detail ? shortName(detail.profile.project_name) : 'Halaman'} - Dashboard OCR</title>
+	<title>{live.todo ? `(${live.todo}) ` : ''}{detail ? shortName(detail.profile.project_name) : 'Halaman'} - OCR-VLM System</title>
 </svelte:head>
 
-<p class="back"><a href={resolve('/data')}>Semua data</a></p>
+<p class="back"><a class="more" href={resolve('/data')}>Semua data</a></p>
 
 {#if missing}
 	<h1>Halaman tidak ditemukan</h1>
@@ -115,11 +106,11 @@
 			{#if p.review_note}<p>Catatan: {p.review_note}</p>{/if}
 			{#if p.error}<p class="error">{p.error}</p>{/if}
 		</div>
-		{#if finished}<a class="btn" href="/review/#{p.page_id}" data-sveltekit-reload>{p.review_status ? 'Tinjau lagi' : 'Tinjau dan koreksi'}</a>{/if}
+		{#if finished}<a class="btn" href={resolve('/tinjau/[[id]]', { id: p.page_id })}>{p.review_status ? 'Tinjau lagi' : 'Tinjau dan koreksi'}</a>{/if}
 	</div>
 
 	<div class="columns">
-		<section class="photo" aria-label="Foto">
+		<section class="card sheet" aria-label="Foto">
 			{#if p.photo_deleted_at}
 				<p class="notice">
 					Foto sudah dihapus pada {dateTime(p.photo_deleted_at)} sesuai aturan retensi. Data hasil baca tetap tersimpan.
@@ -131,12 +122,12 @@
 			{/if}
 		</section>
 
-		<section aria-labelledby="data-title">
+		<section class="card" aria-labelledby="data-title">
 			<div class="head">
 				<h2 id="data-title">Hasil baca</h2>
 				{#if detail.reviewed}
 					<p>{changes ? `${changes} isian diubah validator` : 'Validator tidak mengubah isian apa pun'}</p>
-					{#if changes}<label><input type="checkbox" bind:checked={onlyChanged} /> Hanya yang diubah</label>{/if}
+					{#if changes}<label class="check"><input type="checkbox" bind:checked={onlyChanged} /> Hanya yang diubah</label>{/if}
 				{/if}
 			</div>
 			{#if !finished}
@@ -147,13 +138,13 @@
 						{#each result.rest as i, n (n)}<li>{i.path.startsWith('(') ? '' : `${i.path}: `}{i.message}</li>{/each}
 					</ul>
 				{/if}
-				<table class="fields">
+				<table class="values">
 					<thead>
 						<tr><th>Isian</th><th>Dibaca model</th>{#if detail.reviewed}<th>Setelah dicek</th>{/if}</tr>
 					</thead>
 					{#each groups as g, n (n)}
 						<tbody>
-							<tr class="group">
+							<tr class="part">
 								<th colspan={detail.reviewed ? 3 : 2} scope="rowgroup">
 									{g.title}{g.note === 'added' ? ' (ditambahkan validator)' : g.note === 'removed' ? ' (dihapus validator)' : ''}
 								</th>
@@ -163,12 +154,12 @@
 									<th scope="row">{l.label}</th>
 									<td>
 										{#if show(l.model)}{show(l.model)}{:else}<span class="muted">kosong</span>{/if}
-										{#each l.issues as i, k (k)}<p class="why">{i.message}</p>{/each}
+										{#each l.issues as i, k (k)}<p class="doubt-text">{i.message}</p>{/each}
 									</td>
 									{#if detail.reviewed}
 										<td>
 											{#if l.changed}
-												<strong>{show(l.reviewed) || 'kosong'}</strong> <span class="mark">diubah</span>
+												<strong>{show(l.reviewed) || 'kosong'}</strong> <span class="changed-mark">diubah</span>
 											{:else if show(l.reviewed)}{show(l.reviewed)}{:else}<span class="muted">kosong</span>{/if}
 										</td>
 									{/if}
@@ -187,14 +178,14 @@
 		</section>
 	</div>
 
-	<section class="after" aria-labelledby="time-title">
+	<section class="card after" aria-labelledby="time-title">
 		<h2 id="time-title">Linimasa proses</h2>
 		{#if events.length}<Events {events} />{:else}<p class="muted">Tidak ada catatan proses. Catatan dihapus setelah batas simpan.</p>{/if}
 	</section>
 
-	<section class="after" aria-labelledby="history-title">
+	<section class="card after" aria-labelledby="history-title">
 		<h2 id="history-title">Riwayat pengguna</h2>
-		<ul class="history">
+		<ul class="log">
 			{#each history as h (h.id)}
 				<li>
 					<span class="num muted">{dateTime(h.at)}</span>
@@ -227,16 +218,16 @@
 	.columns {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 28px;
+		gap: var(--gap);
 		align-items: start;
 	}
-	.photo {
+	.sheet {
 		position: sticky;
 		top: 16px;
 		display: flex;
 		flex-direction: column;
 	}
-	.photo:not(:has(.notice)) {
+	.sheet:not(:has(.notice)) {
 		height: calc(100dvh - 32px);
 	}
 	.head {
@@ -249,43 +240,32 @@
 	.head h2 {
 		margin: 0;
 	}
-	.head label {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 32px;
-	}
-	.head input {
-		width: 18px;
-		min-height: 18px;
-		accent-color: var(--accent);
-	}
-	.fields {
+	.values {
 		table-layout: fixed;
 	}
-	.fields :is(th, td) {
+	.values :is(th, td) {
 		vertical-align: top;
 		overflow-wrap: anywhere;
 	}
-	.fields tbody th {
+	.values tbody th {
 		font-weight: 400;
 		color: var(--muted);
 		font-size: 0.9rem;
 	}
-	.fields .group th {
+	.values .part th {
 		padding-top: 18px;
 		font-weight: 700;
 		font-size: 0.95rem;
 		color: var(--ink);
 	}
 	.changed td:last-child {
-		background: var(--card);
+		background: var(--accent-bg);
 	}
-	.mark {
+	.changed-mark {
 		font-size: 0.85rem;
 		color: var(--accent);
 	}
-	.why {
+	.doubt-text {
 		font-size: 0.85rem;
 		color: var(--yellow);
 	}
@@ -294,7 +274,7 @@
 		padding: 10px 14px 10px 30px;
 		background: var(--yellow-bg);
 		color: var(--yellow);
-		border-radius: 6px;
+		border-radius: var(--r-control);
 	}
 	details {
 		margin-top: 16px;
@@ -309,29 +289,28 @@
 		white-space: pre-wrap;
 		margin: 0;
 		padding: 12px;
-		background: var(--card);
-		border: 1px solid var(--line);
-		border-radius: 6px;
+		background: var(--bg);
+		border-radius: var(--r-control);
 	}
 	.after {
-		margin-top: 36px;
-		max-width: 1000px;
+		margin-top: var(--gap);
 	}
-	.history {
+	.log {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
 		gap: 6px;
+		margin-top: 12px;
 	}
 	@media (max-width: 900px) {
 		.columns {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.photo {
+		.sheet {
 			position: static;
 		}
-		.photo:not(:has(.notice)) {
+		.sheet:not(:has(.notice)) {
 			height: 60dvh;
 		}
 	}

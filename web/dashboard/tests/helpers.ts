@@ -7,7 +7,7 @@ export async function login(page: Page, name: string, path = '/admin/') {
 	await page.getByLabel('Nama pengguna').fill(name);
 	await page.getByLabel('Password').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Masuk' }).click();
-	await expect(page.getByRole('navigation')).toBeVisible();
+	await expect(page.getByRole('navigation').first()).toBeVisible();
 }
 
 /** A real JPEG drawn in the browser; `shade` picks the gate (see tests/e2e_server.py). */

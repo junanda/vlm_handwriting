@@ -76,55 +76,64 @@
 	}
 </script>
 
-<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label="Saring log">
-	<label>
-		Tingkat
-		<select value={f.tingkat} onchange={change('tingkat')}>
-			<option value="">Semua</option>
-			<option value="masalah">{LEVELS.warning} dan error</option>
-			<option value="error">Hanya error</option>
-		</select>
-	</label>
-	<label>
-		Tahap
-		<select value={f.tahap} onchange={change('tahap')}>
-			<option value="">Semua</option>
-			{#each Object.entries(STAGES) as [value, text] (value)}<option {value}>{text}</option>{/each}
-		</select>
-	</label>
-	<label>
-		Jenis buku
-		<select value={f.profile} onchange={change('profile')}>
-			<option value="">Semua</option>
-			{#each session.me?.profiles ?? [] as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}
-		</select>
-	</label>
-	<label>Dari <input type="date" value={f.dari} max={f.sampai || undefined} onchange={change('dari')} /></label>
-	<label>Sampai <input type="date" value={f.sampai} min={f.dari || undefined} onchange={change('sampai')} /></label>
-	<label>
-		ID halaman
-		<input value={f.halaman} onchange={changePage} spellcheck="false" aria-describedby="page-error" aria-invalid={pageError ? 'true' : undefined} />
-	</label>
-</form>
-<p id="page-error" class="error" role="alert">{pageError}</p>
+<section class="card" aria-labelledby="log-title">
+	<h2 id="log-title">Log</h2>
+	<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label="Saring log">
+		<div class="field">
+			<label for="f-tingkat">Tingkat</label>
+			<select id="f-tingkat" value={f.tingkat} onchange={change('tingkat')}>
+				<option value="">Semua</option>
+				<option value="masalah">{LEVELS.warning} dan error</option>
+				<option value="error">Hanya error</option>
+			</select>
+		</div>
+		<div class="field">
+			<label for="f-tahap">Tahap</label>
+			<select id="f-tahap" value={f.tahap} onchange={change('tahap')}>
+				<option value="">Semua</option>
+				{#each Object.entries(STAGES) as [value, text] (value)}<option {value}>{text}</option>{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for="f-jenis-buku">Jenis buku</label>
+			<select id="f-jenis-buku" value={f.profile} onchange={change('profile')}>
+				<option value="">Semua</option>
+				{#each session.me?.profiles ?? [] as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for="f-dari">Dari</label>
+			<input id="f-dari" type="date" value={f.dari} max={f.sampai || undefined} onchange={change('dari')} />
+		</div>
+		<div class="field">
+			<label for="f-sampai">Sampai</label>
+			<input id="f-sampai" type="date" value={f.sampai} min={f.dari || undefined} onchange={change('sampai')} />
+		</div>
+		<div class="field">
+			<label for="f-id-halaman">ID halaman</label>
+			<input id="f-id-halaman" value={f.halaman} onchange={changePage} spellcheck="false" aria-describedby="page-error" aria-invalid={pageError ? 'true' : undefined} />
+		</div>
+	</form>
+	<p id="page-error" class="error" role="alert">{pageError}</p>
 
-{#if error}<p class="notice bad" role="alert">{error}</p>{/if}
-{#if filtered}<p class="clear"><a href={resolve('/proses')}>Hapus saringan</a></p>{/if}
-{#if events?.length}
-	<Events {events} pages />
-	<div class="end">
-		{#if more}<button class="btn" disabled={busy} onclick={() => load(events!.at(-1)!.id)}>{busy ? 'Memuat...' : 'Muat yang lebih lama'}</button>{/if}
-		{#if older}<button class="link" onclick={() => load()}>Kembali ke yang terbaru</button>{/if}
-	</div>
-{:else if events}
-	<p class="muted">{filtered ? 'Tidak ada kejadian yang sesuai saringan.' : 'Belum ada kejadian. Log terisi saat halaman diunggah dan dibaca.'}</p>
-{:else if !error}
-	<p class="muted">Memuat log...</p>
-{/if}
+	{#if error}<p class="notice bad" role="alert">{error}</p>{/if}
+	{#if filtered}<p class="clear"><a href={resolve('/proses')}>Hapus saringan</a></p>{/if}
+	{#if events?.length}
+		<Events {events} pages />
+		<div class="end">
+			{#if more}<button class="btn" disabled={busy} onclick={() => load(events!.at(-1)!.id)}>{busy ? 'Memuat...' : 'Muat yang lebih lama'}</button>{/if}
+			{#if older}<button class="link" onclick={() => load()}>Kembali ke yang terbaru</button>{/if}
+		</div>
+	{:else if events}
+		<p class="muted">{filtered ? 'Tidak ada kejadian yang sesuai saringan.' : 'Belum ada kejadian. Log terisi saat halaman diunggah dan dibaca.'}</p>
+	{:else if !error}
+		<p class="muted">Memuat log...</p>
+	{/if}
+</section>
 
 <style>
 	.filters {
-		margin-bottom: 20px;
+		margin: 14px 0;
 	}
 	.clear {
 		margin: 12px 0;

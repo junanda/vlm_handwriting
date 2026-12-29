@@ -49,7 +49,7 @@ export function alignRows(a: Row[], b: Row[], keys: string[]): [number | null, n
 }
 
 /** Models sometimes flag a field by its printed label ("Paraf", "TL") instead of its key. */
-function fieldOf(name: string, keys: string[]): string | undefined {
+export function fieldOf(name: string, keys: string[]): string | undefined {
 	if (keys.includes(name)) return name;
 	const want = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 	return want ? (keys.find((k) => k === want) ?? keys.find((k) => k.startsWith(want))) : undefined;

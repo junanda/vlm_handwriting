@@ -4,6 +4,6 @@
 	import ModelConfig from '#lib/ModelConfig.svelte';
 </script>
 
-<svelte:head><title>{live.todo ? `(${live.todo}) ` : ''}Model - Dashboard OCR</title></svelte:head>
+<svelte:head><title>{live.todo ? `(${live.todo}) ` : ''}Model - OCR-VLM System</title></svelte:head>
 
-<AdminOnly title="Model"><ModelConfig /></AdminOnly>
+<AdminOnly title="Model" intro="Model yang membaca foto dan caranya membaca. Perubahan berlaku mulai halaman berikutnya."><ModelConfig /></AdminOnly>

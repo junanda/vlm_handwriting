@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Icon from './Icon.svelte';
 
 	let { src, alt }: { src: string; alt: string } = $props();
 
@@ -71,15 +72,19 @@
 	}
 </script>
 
+{#snippet tool(name: string, icon: string, run: () => void, disabled: boolean)}
+	<button class="btn square" title={name} aria-label={name} onclick={run} {disabled}><Icon name={icon} /></button>
+{/snippet}
+
 <div class="tools">
-	<button class="btn" onclick={() => zoomBy(1.4)} disabled={!!problem}>Perbesar</button>
-	<button class="btn" onclick={() => zoomBy(1 / 1.4)} disabled={zoom === 1}>Perkecil</button>
-	<button class="btn" onclick={() => ((turn = (turn + 90) % 360), reset())} disabled={!!problem}>Putar</button>
-	<button class="btn" onclick={reset} disabled={zoom === 1}>Pas layar</button>
+	{@render tool('Perbesar', 'tambah', () => zoomBy(1.4), !!problem)}
+	{@render tool('Perkecil', 'kurang', () => zoomBy(1 / 1.4), zoom === 1)}
+	{@render tool('Putar', 'putar', () => ((turn = (turn + 90) % 360), reset()), !!problem)}
+	{@render tool('Pas layar', 'pas', reset, zoom === 1)}
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
-	class={['stage', { zoomed: zoom > 1 }]}
+	class={['viewer', { zoomed: zoom > 1 }]}
 	bind:this={stage}
 	role="group"
 	aria-label="Foto halaman. Tombol plus dan minus untuk zoom, panah untuk menggeser."
@@ -115,19 +120,13 @@
 		gap: 6px;
 		margin-bottom: 8px;
 	}
-	.tools .btn {
-		min-height: 40px;
-		padding: 4px 12px;
-		font-size: 0.9rem;
-		font-weight: 500;
-	}
-	.stage {
+	.viewer {
 		position: relative;
 		flex: 1;
-		min-height: 320px;
+		min-height: 160px;
 		overflow: hidden;
-		background: #e6e1d5;
-		border-radius: 6px;
+		background: #dfe5f0;
+		border-radius: var(--r-control);
 		touch-action: pan-y;
 	}
 	.zoomed {
