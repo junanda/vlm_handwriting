@@ -129,6 +129,13 @@ Jangan tutup tab sebelum semua foto terkirim. Pindah menu tidak masalah.
 
 Kondisi sistem, halaman yang sedang dibaca beserta tahapnya, dan lama rata-rata tiap tahap.
 
+**Gagal dibaca** muncul bila ada halaman yang berhenti tanpa hasil: server model mati lebih lama dari `RUNTIME_WAIT_H`, halaman melewati batas waktu, atau fotonya tidak bisa dibuka. Perbaiki penyebabnya dulu, lalu tekan **Antrekan ulang semua** (500 halaman sekali tekan). Untuk satu halaman saja, buka halamannya di Data dan tekan **Antrekan ulang**.
+
+- Halaman dibaca dengan pengaturan model yang berlaku sekarang.
+- Halaman yang sudah punya hasil baca, sudah diputuskan validator, atau fotonya sudah dihapus tidak bisa diantrekan ulang, jadi tidak ada data yang tertimpa.
+- Halaman itu hilang dari Tinjau sampai selesai dibaca. Formulir yang terlanjur terbuka akan ditolak saat disimpan.
+- Dicatat di Audit.
+
 Di bawahnya ada log kejadian proses, terbaru di atas. Untuk mencari masalah, pilih Tingkat "Peringatan dan error". Log tidak pernah memuat isi halaman dan dihapus setelah 90 hari (`EVENTS_RETENTION_DAYS`). Log teknis lengkap tetap ada di server: `journalctl -u ocr-worker`.
 
 ### Model (admin)

@@ -393,6 +393,7 @@ app/
     intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
     review.py           hak akses, cek koreksi, syarat keputusan
     export.py           ekspor data ke CSV dan JSON
+    requeue.py          antrekan ulang halaman yang gagal dibaca
     retention.py        penghapusan foto dan kejadian proses sesuai retensi
     monitor.py          ringkasan, kesehatan sistem, dan konfigurasi untuk dashboard
   adapters/             akses ke dunia luar
