@@ -50,6 +50,15 @@ export interface Stats {
 	stages: { stage: string; seconds: number }[];
 }
 
+/** A page that ended without a result. */
+export interface UnreadPage {
+	page_id: string;
+	profile: string;
+	error: string | null;
+	attempts: number;
+	finished_at: string;
+}
+
 export interface Health {
 	postgres: { ok: boolean };
 	rabbitmq: { ok: boolean };

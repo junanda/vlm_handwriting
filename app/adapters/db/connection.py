@@ -126,6 +126,9 @@ ALTER TABLE pages ADD COLUMN IF NOT EXISTS locate_tries integer NOT NULL DEFAULT
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS locate_at timestamptz;   -- last try; keeps two workers off one page
 CREATE INDEX IF NOT EXISTS pages_unlocated ON pages (created_at DESC) WHERE locations IS NULL AND status = 'done';
 
+-- Last time someone sent the page back to the queue; the wait for a model server that is down counts from here.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS requeued_at timestamptz;
+
 -- One stored page read with other settings, to compare. Purged by the retention job.
 CREATE TABLE IF NOT EXISTS config_tests (
     test_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),

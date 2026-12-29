@@ -11,6 +11,8 @@
   Admins only:
     GET  /v1/admin/health             PostgreSQL, RabbitMQ, model servers, workers, disk, clock
     GET  /v1/admin/logs               ?page_id=&profile=&stage=&level=&since=&until=&before_id=&limit=
+    GET  /v1/admin/unread             pages that ended without a result
+    POST /v1/admin/pages/requeue      {"page_ids": [...]} or {} for all of those: read them again
     GET  /v1/admin/audit              ?actor=&action=&page_id=&since=&until=&limit=&offset=: who did what
     GET  /v1/admin/audit/actors       names to filter by
     GET  /v1/admin/audit/verify       checks the hash chain of the whole audit log
@@ -38,7 +40,7 @@ from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
-from ..services import export, model_config, monitor, review, stats
+from ..services import export, model_config, monitor, requeue, review, stats
 from . import session, upload
 
 PING_S = 15
@@ -71,6 +73,11 @@ class ConfigChange(BaseModel):
         return self
 
 
+class Requeue(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelled page_ids must not mean "all"
+    page_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=200)] | None = None
+
+
 class ConfigTest(BaseModel):
     page_id: uuid.UUID
     settings: ModelValues
@@ -88,6 +95,10 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.exception_handler(export.ExportRefused)
     async def export_refused(request: Request, exc: export.ExportRefused):
         return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(requeue.NothingToRead)
+    async def nothing_to_read(request: Request, exc: requeue.NothingToRead):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     def feed_of(request: Request, pool) -> PageFeed:
         if getattr(request.app.state, "feed", None) is None:
@@ -166,6 +177,16 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                    before_id: int | None = None, limit: Annotated[int, Query(ge=1, le=500)] = 100, pool=Depends(db)):
         return await events.search(pool, page_id=page_id, profile=profile, stage=stage, levels=level, since=since,
                                    until=until, before_id=before_id, limit=limit)
+
+    @app.get("/v1/admin/unread", dependencies=[Depends(admin)])
+    async def unread_pages(limit: Annotated[int, Query(ge=1, le=200)] = 5, pool=Depends(db)):
+        items, total = await pages.unread(pool, limit)
+        return {"items": items, "total": total}
+
+    @app.post("/v1/admin/pages/requeue", dependencies=[Depends(session.json_only)])
+    async def read_again(body: Requeue, user=Depends(admin), pool=Depends(db), ch=Depends(mq)):
+        return await requeue.requeue(s, pool, ch, user["username"],
+                                     [str(p) for p in body.page_ids] if body.page_ids else None)
 
     @app.get("/v1/admin/audit", dependencies=[Depends(admin)])
     async def audit_log(actor: Annotated[str | None, Query(max_length=64)] = None,

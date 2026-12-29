@@ -3,7 +3,7 @@
     uv run python -m tests.e2e_server 18200
 
 Uses its own PostgreSQL schema, queue and upload folder, and removes them at the end. Photo brightness
-decides the gate: dark -> yellow, light -> green. The configured model server does not answer; a second one on
+decides the gate: dark -> yellow, light -> green; black fails until it is queued again. The configured model server does not answer; a second one on
 the list (port + 1) offers two models, and `model-baru` reads one field differently.
 """
 
@@ -38,11 +38,18 @@ ROWS = [{"jam": jam, "aktivitas_atau_temuan": what, "status": "Normal", "tindak_
         for jam, what in [("07:00", "Cek suhu trafo"), ("09:30", "Cek oli"), ("13:15", "Bersihkan panel")]]
 
 
+failures: dict[str, int] = {}
+
+
 def read(path, profile, s, note):
     time.sleep(0.4)
-    note("read", 0.4)
     with Image.open(path) as img:
-        dark = img.convert("L").getpixel((0, 0)) < 100
+        shade = img.convert("L").getpixel((0, 0))
+    if shade < 8 and failures.get(path, 0) < s.max_tries:
+        failures[path] = failures.get(path, 0) + 1
+        raise OSError("foto tidak bisa dibuka")
+    note("read", 0.4)
+    dark = shade < 100
     envelope = fake_envelope("yellow", reasons=["extracted_records[1].jam: OCR ragu membaca '9'"]) if dark else fake_envelope()
     envelope["document_metadata"] |= {"document_type": "logbook_harian_teknisi", "page_number_detected": 7}
     rows = [dict(r) for r in ROWS]
