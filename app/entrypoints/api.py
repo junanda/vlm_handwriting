@@ -36,9 +36,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..adapters import broker, clock
-from ..adapters.db import pages
+from ..adapters.db import document_types, pages
 from ..adapters.db.connection import connect
-from ..adapters.schema_registry import load_profiles
 from ..config import ROOT, Settings, get_settings
 from ..domain.jobs import in_window, next_window_start, parse_window, priority_of
 from . import admin_routes, dashboard, review_routes, tus, upload
@@ -69,7 +68,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     async def lifespan(app: FastAPI):
         s.upload_dir.mkdir(parents=True, exist_ok=True)
         conn = None
-        app.state.pool = pool or await connect(s.database_url, max_size=10)
+        app.state.pool = pool or await connect(s.database_url, s.schemas_dir, max_size=10)
         if channel is None:
             conn = await aio_pika.connect_robust(s.amqp_url)
             app.state.channel = await conn.channel(publisher_confirms=True)
@@ -119,7 +118,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     @app.post("/v1/pages", dependencies=[Depends(auth)])
     async def upload_page(file: UploadFile = File(...), profile: str = Form(...), page_id: str | None = Form(None),
                           pool=Depends(db), ch=Depends(mq)):
-        profiles = load_profiles(s.schemas_dir)
+        profiles = await document_types.latest(pool)
         if profile not in profiles:
             raise HTTPException(422, f"profil tidak dikenal: {profile}. Tersedia: {sorted(profiles)}")
         pid = _page_id(page_id) if page_id else str(uuid.uuid4())
@@ -170,9 +169,9 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
         }
 
     @app.get("/v1/profiles", dependencies=[Depends(auth)])
-    async def profiles():
+    async def profiles(pool=Depends(db)):
         return [{"name": name, "project_name": p["project_name"], "priority": priority_of(p)}
-                for name, p in load_profiles(s.schemas_dir).items()]
+                for name, p in (await document_types.latest(pool)).items()]
 
     tus.add_routes(app, s, auth, db, mq)
 

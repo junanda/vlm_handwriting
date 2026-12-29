@@ -28,8 +28,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from starlette.requests import ClientDisconnect
 
-from ..adapters.db import pages
-from ..adapters.schema_registry import load_profiles
+from ..adapters.db import document_types, pages
 from ..adapters.uploads import Uploads
 from ..config import Settings
 from ..services import intake
@@ -98,7 +97,7 @@ def add_routes(app: FastAPI, s: Settings, auth, db, mq) -> None:
         if length > limit:
             raise HTTPException(413, f"file lebih dari {s.max_upload_mb:g} MB", headers=BASE)
         meta = parse_metadata(request.headers.get("upload-metadata", ""))
-        profiles = load_profiles(s.schemas_dir)
+        profiles = await document_types.latest(pool)
         if meta.get("profile") not in profiles:
             raise HTTPException(422, f"profil tidak dikenal: {meta.get('profile')}. Tersedia: {sorted(profiles)}")
         try:
@@ -177,7 +176,7 @@ def add_routes(app: FastAPI, s: Settings, auth, db, mq) -> None:
         sha = await asyncio.to_thread(_sha256, part)
         try:
             view, is_new = await intake.accept(s, pool, ch, part, page_id=pid,
-                                               profile=load_profiles(s.schemas_dir)[info["profile"]], sha256=sha)
+                                               profile=(await document_types.latest(pool))[info["profile"]], sha256=sha)
         except intake.UnsupportedImage as e:
             up.remove(pid)  # the file will never become valid; the phone has to take a new photo
             raise HTTPException(415, str(e), headers=BASE) from None

@@ -7,7 +7,6 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from ..adapters.schema_registry import get_profile
 from ..config import Settings, get_settings
 from ..domain.confidence import word_confidences
 from ..domain.events import ERROR, INFO, Note, kind_of, no_note
@@ -81,11 +80,10 @@ def _checked(note: Note, *args, **kwargs) -> dict:
     return envelope
 
 
-def process_page(image_path: str, profile_name: str, settings: Settings | None = None, note: Note = no_note, *,
+def process_page(image_path: str, profile: dict, settings: Settings | None = None, note: Note = no_note, *,
                  make_reader: MakeReader) -> dict:
     """note(stage, duration_s, level, message) is called after each step, from the calling thread."""
     s = settings or get_settings()
-    profile = get_profile(profile_name)
     mode = profile.get("pipeline") or s.pipeline_mode
     if mode == "pola2":
         return pola2(image_path, profile, s, make_reader, note)

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+from app.adapters.schema_registry import get_profile
 from app.adapters.vlm import VLMClient
 from app.config import get_settings
 from app.domain.confidence import word_confidences
@@ -72,7 +73,7 @@ def fake(tmp_path):
 def test_pola2_reads_then_maps(fake):
     s, img = fake
     FakeClient.script = {"ocr": ok(content=OCR_TEXT, tokens=tokens_for(OCR_TEXT)), "map": ok(LOGBOOK)}
-    env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("logbook_operasional"), s, make_reader=FakeClient)
     assert [(c[0], c[1]) for c in FakeClient.calls] == [("ocr", "http://ocr:9000/v1"), ("map", "http://vlm:8000/v1")]
     assert FakeClient.calls[0][2] == ("glm-ocr", 1280, "Text Recognition:")
     assert FakeClient.calls[1][2] == (OCR_TEXT, "qwen")
@@ -86,7 +87,7 @@ def test_low_confidence_ocr_word_marks_its_field(fake):
     s, img = fake
     toks = tokens_for(OCR_TEXT, {"trafo": 0.42})
     FakeClient.script = {"ocr": ok(content=OCR_TEXT, tokens=toks), "map": ok(LOGBOOK)}
-    env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("logbook_operasional"), s, make_reader=FakeClient)
     meta = env["document_metadata"]
     assert meta["review_gate"] == "yellow"
     assert meta["review_reasons"] == ["extracted_records[0].aktivitas_atau_temuan: OCR ragu membaca 'trafo' (0.42)"]
@@ -105,7 +106,7 @@ def test_health_profile_compares_with_a_direct_reading(fake):
     direct = {**health, "extracted_records": [dict(health["extracted_records"][0], tekanan_darah="126/80")]}
     text = "Siti REG-2026-0001 6/12/2026 Batuk 120/80 58 Paracetamol 3x1 dr. Hasan"
     FakeClient.script = {"ocr": ok(content=text, tokens=tokens_for(text)), "map": ok(health), "vlm": ok(direct)}
-    env = pipeline.process_page(img, "catatan_kesehatan", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("catatan_kesehatan"), s, make_reader=FakeClient)
     assert [c[0] for c in FakeClient.calls] == ["ocr", "map", "vlm"]
     assert env["document_metadata"]["review_reasons"] == [
         "extracted_records[0].tekanan_darah: OCR dan pembacaan langsung berbeda"]
@@ -116,7 +117,7 @@ def test_ocr_failure_falls_back_to_pola1(fake):
     looped = ok(content="ab " * 50)
     looped.error = "output berulang (repetition loop): halaman perlu dicek manual atau difoto ulang"
     FakeClient.script = {"ocr": looped, "vlm": ok(LOGBOOK)}
-    env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("logbook_operasional"), s, make_reader=FakeClient)
     assert [c[0] for c in FakeClient.calls] == ["ocr", "vlm"]
     assert env["pipeline"] == "pola1" and env["model"] == "qwen" and "ocr_confidence" not in env["quality"]
     assert any("dibaca dengan Pola 1" in w for w in env["quality"]["warnings"])
@@ -127,24 +128,22 @@ def test_ocr_server_down_is_retried_not_rerouted(fake):
     s, img = fake
     down = CallResult("", None, None, 0.1, None, None, error="APIConnectionError: refused", transient=True)
     FakeClient.script = {"ocr": down}
-    env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("logbook_operasional"), s, make_reader=FakeClient)
     assert [c[0] for c in FakeClient.calls] == ["ocr"]
     assert env["quality"]["retryable"] is True
 
 
-def test_profile_chooses_its_pipeline(fake, monkeypatch):
+def test_profile_chooses_its_pipeline(fake):
     s, img = fake
-    real = pipeline.get_profile
-    monkeypatch.setattr(pipeline, "get_profile", lambda n: real(n) | {"pipeline": "pola1"})
     FakeClient.script = {"vlm": ok(LOGBOOK)}
-    env = pipeline.process_page(img, "logbook_operasional", s, make_reader=FakeClient)
+    env = pipeline.process_page(img, get_profile("logbook_operasional") | {"pipeline": "pola1"}, s, make_reader=FakeClient)
     assert env["pipeline"] == "pola1" and [c[0] for c in FakeClient.calls] == ["vlm"]
 
 
 def test_unknown_mode_is_an_error(fake):
     s, img = fake
     with pytest.raises(ValueError):
-        pipeline.process_page(img, "logbook_operasional", dataclasses.replace(s, pipeline_mode="pola3"),
+        pipeline.process_page(img, get_profile("logbook_operasional"), dataclasses.replace(s, pipeline_mode="pola3"),
                               make_reader=FakeClient)
 
 
@@ -169,7 +168,7 @@ def test_pola1_health_page_is_read_twice_at_two_sizes(fake):
     s = dataclasses.replace(s, pipeline_mode="pola1", img_max_side=1000)
     second = {**LOGBOOK, "extracted_records": [dict(LOGBOOK["extracted_records"][0], jam="08:50")]}
     FakeClient.script = {"vlm": [ok(LOGBOOK), ok(second)]}
-    profile = pipeline.get_profile("logbook_operasional") | {"self_consistency": True}
+    profile = get_profile("logbook_operasional") | {"self_consistency": True}
     env = pipeline.pola1(img, profile, s, FakeClient)
     assert [c[2] for c in FakeClient.calls] == [(None,), (800,)]
     assert env["document_metadata"]["review_reasons"] == [
@@ -210,7 +209,7 @@ def test_vlm_client_speaks_the_openai_api(tmp_path):
         img.write_bytes(jpeg_bytes())
         s = dataclasses.replace(get_settings(), pipeline_mode="pola1", vlm_model="qwen", vlm_json_schema=True,
                                 vlm_logprobs=True, vlm_base_url=f"http://127.0.0.1:{server.server_port}/v1")
-        env = worker.read_page(str(img), "logbook_operasional", s)
+        env = worker.read_page(str(img), get_profile("logbook_operasional"), s)
     finally:
         server.shutdown()
         server.server_close()

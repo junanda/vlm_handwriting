@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..adapters.db import audit, pages
+from ..adapters.db import audit, document_types, pages
 from .review import model_data
 
 MAX_PAGES = 5000
@@ -61,10 +61,10 @@ def safe(text: str) -> str:
     return text
 
 
-def columns(profile: dict | None, items: list[dict]) -> tuple[list[str], list[str]]:
-    """Header and row fields: in schema order, then any that only older data still has."""
+def columns(profiles: list[dict], items: list[dict]) -> tuple[list[str], list[str]]:
+    """Header and row fields in schema order, those of the first profile first, then any that only the data has."""
     header, row = {}, {}
-    if profile:
+    for profile in profiles:
         schema = profile["output_schema"]["properties"]
         header |= dict.fromkeys(schema["header_context"].get("properties", {}))
         row |= dict.fromkeys(schema["extracted_records"]["items"]["properties"])
@@ -80,8 +80,8 @@ def local(iso: str | None) -> str:
     return datetime.fromisoformat(iso).astimezone().strftime("%Y-%m-%d %H:%M") if iso else ""
 
 
-def to_csv(items: list[dict], profile: dict | None) -> bytes:
-    header, row = columns(profile, items)
+def to_csv(items: list[dict], profiles: list[dict]) -> bytes:
+    header, row = columns(profiles, items)
     out = io.StringIO()
     write = csv.writer(out, delimiter=";", lineterminator="\r\n").writerow
     write(PAGE_COLUMNS + [k.replace("_", " ").capitalize() for k in header] + ["Baris"]
@@ -118,11 +118,17 @@ def item_of(rec, profile: dict | None) -> dict | None:
             "data": data}
 
 
-async def export(pool, username: str, profiles: dict, *, fmt: str, visible: list[str] | None, **filters) -> Export:
+async def export(pool, username: str, *, fmt: str, visible: list[str] | None, **filters) -> Export:
     rows = await pages.with_data(pool, profiles=visible, limit=MAX_PAGES + 1, **filters)
     if len(rows) > MAX_PAGES:
         raise ExportRefused(f"lebih dari {MAX_PAGES} halaman; persempit tanggal unggahnya, lalu ekspor per bagian")
-    items = [i for r in rows if (i := item_of(r, profiles.get(r["profile"])))]
+    profiles, versions = await document_types.latest(pool), await document_types.every_version(pool)
+
+    def profile_of(rec) -> dict | None:
+        version = document_types.version_of(rec)
+        return versions.get((rec["profile"], version)) if version else profiles.get(rec["profile"])
+
+    items = [i for r in rows if (i := item_of(r, profile_of(r)))]
     books = {i["profile"] for i in items}
     if fmt == "csv" and len(books) > 1:
         raise ExportRefused("kolom tiap jenis buku berbeda; pilih satu jenis buku untuk CSV")
@@ -131,7 +137,11 @@ async def export(pool, username: str, profiles: dict, *, fmt: str, visible: list
     if visible is not None:
         used["profiles"] = visible
     if fmt == "csv":
-        content = await asyncio.to_thread(to_csv, items, profiles.get(next(iter(books), "")))
+        book = next(iter(books), None)
+        used_versions = {document_types.version_of(r) for r in rows}
+        newest = profiles[book]["version"] if book in profiles else None
+        shown = [versions[n, v] for n, v in sorted(versions, reverse=True) if n == book and (v == newest or v in used_versions)]
+        content = await asyncio.to_thread(to_csv, items, shown)
     else:
         content = await asyncio.to_thread(to_json, items, used, now)
     # Logged before anything is sent: no file leaves without an entry.

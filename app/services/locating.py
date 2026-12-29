@@ -3,7 +3,6 @@
 from collections.abc import Callable
 from dataclasses import replace
 
-from ..adapters.schema_registry import get_profile
 from ..config import Settings
 from ..domain.location import locate, pieces, targets
 from ..domain.reading import PageReader
@@ -17,9 +16,9 @@ class NotLocated(Exception):
         self.server_down = server_down  # nothing to do with this page
 
 
-def locate_page(image_path: str, profile_name: str, result: dict, s: Settings, *,
+def locate_page(image_path: str, profile: dict, result: dict, s: Settings, *,
                 make_reader: Callable[[Settings], PageReader]) -> dict:
-    asked = targets(result, get_profile(profile_name)["output_schema"])
+    asked = targets(result, profile["output_schema"])
     if not asked:
         return {"model": s.vlm_model, "asked": 0, "boxes": {}}
     answer = make_reader(replace(s, vlm_timeout_s=s.locate_timeout_s)).find_writing(image_path)

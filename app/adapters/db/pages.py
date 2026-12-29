@@ -68,7 +68,8 @@ async def claim(pool, page_id: str, redelivered: bool, config_version: int | Non
     A redelivered message may take over a page left in 'processing' by a worker that died."""
     return await pool.fetchrow(
         """UPDATE pages SET status = 'processing', started_at = now(), attempts = attempts + 1, error = NULL,
-                            config_version = $3
+                            config_version = $3,
+                            profile_version = (SELECT max(version) FROM document_types WHERE name = profile)
            WHERE page_id = $1 AND (status = 'queued' OR ($2 AND status = 'processing'))
            RETURNING *""", page_id, redelivered, config_version)
 
@@ -195,7 +196,8 @@ async def with_data(pool, *, profiles: list[str] | None, status: str | None, gat
                     since: datetime | None, until: datetime | None, limit: int) -> list:
     """The pages that search() finds, oldest first, with what was read and what was corrected."""
     return await pool.fetch(
-        f"""SELECT page_id, profile, status, gate, created_at, review_status, reviewed_by, reviewed_at, result, reviewed
+        f"""SELECT page_id, profile, profile_version, attempts, status, gate, created_at, review_status, reviewed_by,
+                   reviewed_at, result, reviewed
             FROM pages WHERE {MATCHES} ORDER BY created_at, page_id LIMIT $7""",
         profiles, status, gate, review, since, until, limit)
 

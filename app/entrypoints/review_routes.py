@@ -26,8 +26,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from ..adapters.db import audit, pages, reviews, users
-from ..adapters.schema_registry import load_profiles
+from ..adapters.db import audit, document_types, pages, reviews, users
 from ..config import Settings
 from ..domain.sampling import sample_below
 from ..services import review
@@ -95,8 +94,8 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         return {"ok": True}
 
     @app.get("/v1/review/me")
-    async def me(request: Request, user=Depends(current_user)):
-        profiles = load_profiles(s.schemas_dir)
+    async def me(request: Request, user=Depends(current_user), pool=Depends(db)):
+        profiles = await document_types.latest(pool)
         allowed = [n for n in profiles if users.can_open(user, n)]
         clock = await request.app.state.clock_status(request)
         return {"username": user["username"], "role": user["role"],
@@ -123,7 +122,7 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     @app.get("/v1/review/pages/{page_id}")
     async def page(page_id: str, user=Depends(current_user), pool=Depends(db)):
         rec = await review.open_page(pool, user, page_id)
-        profile = load_profiles(s.schemas_dir)[rec["profile"]]
+        profile = await document_types.of_page(pool, rec)
         await audit.record(pool, user["username"], "view", rec["page_id"])
         result = rec["result"] or {}
         return {
@@ -159,12 +158,12 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
     @app.post("/v1/review/pages/{page_id}/check", dependencies=[Depends(session.json_only)])
     async def check_data(page_id: str, body: Check, user=Depends(current_user), pool=Depends(db)):
         rec = await review.open_page(pool, user, page_id)
-        return {"issues": review.check(review.clean(body.data), load_profiles(s.schemas_dir)[rec["profile"]])}
+        return {"issues": review.check(review.clean(body.data), await document_types.of_page(pool, rec))}
 
     @app.post("/v1/review/pages/{page_id}", dependencies=[Depends(session.json_only)])
     async def decide(page_id: str, body: Decision, user=Depends(current_user), pool=Depends(db)):
         rec = await review.open_page(pool, user, page_id)
-        profile = load_profiles(s.schemas_dir)[rec["profile"]]
+        profile = await document_types.of_page(pool, rec)
         done = await review.decide(pool, user, rec, profile, decision=body.decision, data=body.data, note=body.note,
                                    version=body.version, accept_issues=body.accept_issues)
         return pages.public_view(await pages.get_page(pool, str(rec["page_id"]))) | {"version": done}

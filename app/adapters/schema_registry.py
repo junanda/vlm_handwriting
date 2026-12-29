@@ -1,6 +1,6 @@
-"""Loads per-project schema profiles from schemas/*.json.
+"""Loads the profiles in schemas/*.json: the document types a new database starts with (db/document_types.py).
 
-Adding a new notebook type = dropping a new JSON file in schemas/; no code change.
+The service reads them from the database. Only the scripts, which work without one, use these files directly.
 """
 
 import json

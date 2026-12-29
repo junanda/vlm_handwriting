@@ -16,9 +16,8 @@ import sys
 
 import asyncpg
 
-from ..adapters.db import audit, users
+from ..adapters.db import audit, document_types, users
 from ..adapters.db.connection import connect
-from ..adapters.schema_registry import load_profiles
 from ..config import get_settings
 
 
@@ -48,11 +47,11 @@ async def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     s = get_settings()
-    pool = await connect(s.database_url)
+    pool = await connect(s.database_url, s.schemas_dir)
     try:
         if args.cmd == "add":
             projects = [p for p in args.projects.split(",") if p]
-            unknown = set(projects) - set(load_profiles(s.schemas_dir))
+            unknown = set(projects) - set(await document_types.latest(pool))
             if unknown:
                 sys.exit(f"profil tidak dikenal: {sorted(unknown)}")
             await users.add_user(pool, args.name, read_password(args.password_stdin), args.role, projects)

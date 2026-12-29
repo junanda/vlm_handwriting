@@ -45,7 +45,7 @@ async def pool():
     except (OSError, asyncpg.PostgresError) as e:
         pytest.skip(f"PostgreSQL not available ({e}); run: docker compose -p ocr up -d")
     await admin.execute(f"CREATE SCHEMA {schema}")
-    p = await connect(DB_URL, schema=schema)
+    p = await connect(DB_URL, get_settings().schemas_dir, schema=schema)
     yield p
     await p.close()
     await admin.execute(f"DROP SCHEMA {schema} CASCADE")
@@ -79,6 +79,14 @@ def fake_envelope(gate: str = "green", retryable: bool = False, reasons: list | 
         "quality": {"latency_s": 1.5, "retryable": retryable},
         "extracted_records": [],
     }
+
+
+async def new_version(pool, name: str, **changes) -> int:
+    """Save the newest definition of a document type again, with some keys changed."""
+    return await pool.fetchval(
+        """INSERT INTO document_types (name, version, definition, created_by)
+           SELECT name, version + 1, definition || $2, 'test' FROM document_types
+           WHERE name = $1 ORDER BY version DESC LIMIT 1 RETURNING version""", name, changes)
 
 
 async def add_page(pool, page_id=None, profile="logbook_operasional", priority="normal", sha=None, path=None):

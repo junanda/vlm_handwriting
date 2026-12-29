@@ -1,7 +1,6 @@
 import dataclasses
 import json
 import os
-import shutil
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -11,6 +10,7 @@ from app.adapters.db import audit, pages, users
 from app.config import ROOT
 from app.services import retention
 
+from .conftest import new_version
 from .test_review import PW, done_page, sampled, uuid_where
 
 
@@ -82,27 +82,20 @@ async def test_off_keeps_everything(pool, s):
     assert (await retention.run(pool, dataclasses.replace(s, photo_retention_days=None))).deleted == 0
 
 
-async def test_profile_override(pool, s, tmp_path):
-    schemas = tmp_path / "schemas"
-    shutil.copytree(ROOT / "schemas", schemas)
-    for name, days in (("catatan_kesehatan", 7), ("logbook_operasional", None)):
-        f = schemas / f"{name}.json"
-        prof = json.loads(f.read_text())
-        prof["photo_retention_days"] = days
-        f.write_text(json.dumps(prof))
-    s2 = dataclasses.replace(s, schemas_dir=schemas)
-
-    health = await done_page(pool, s2, "yellow", profile="catatan_kesehatan")
+async def test_profile_override(pool, s):
+    await new_version(pool, "catatan_kesehatan", photo_retention_days=7)
+    await new_version(pool, "logbook_operasional", photo_retention_days=None)
+    health = await done_page(pool, s, "yellow", profile="catatan_kesehatan")
     await age(pool, health, 8, "approved")
-    logbook = await done_page(pool, s2, "yellow")
+    logbook = await done_page(pool, s, "yellow")
     await age(pool, logbook, 400, "approved")
-    notes = await done_page(pool, s2, "yellow", profile="notulensi_rapat")
+    notes = await done_page(pool, s, "yellow", profile="notulensi_rapat")
     await age(pool, notes, 8, "approved")
 
-    await retention.run(pool, s2)
-    assert not photo(s2, health).exists()      # 7 days for health records
-    assert photo(s2, logbook).exists()         # null: keep
-    assert photo(s2, notes).exists()           # default 30 days
+    await retention.run(pool, s)
+    assert not photo(s, health).exists()      # 7 days for health records
+    assert photo(s, logbook).exists()         # null: keep
+    assert photo(s, notes).exists()           # default 30 days
 
 
 async def test_file_outside_upload_dir_is_refused(pool, s, tmp_path):

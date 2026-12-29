@@ -94,7 +94,7 @@ async def main(port: int) -> None:
                                     worker_max_jobs=2, review_sample_pct=0, vlm_base_url="http://127.0.0.1:9/v1",
                                     ocr_base_url="http://127.0.0.1:9/v1",
                                     model_servers=(f"http://127.0.0.1:{port + 1}/v1",))
-            pool = await connect(DB_URL, schema=schema, max_size=15)
+            pool = await connect(DB_URL, s.schemas_dir, schema=schema, max_size=15)
             channel = await conn.channel(publisher_confirms=True)
             await users.add_user(pool, "kepala", PASSWORD, "admin", [])
             await users.add_user(pool, "rina", PASSWORD, "reviewer", ["logbook_operasional"])

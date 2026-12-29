@@ -18,7 +18,7 @@ async def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = get_settings()
-    pool = await connect(s.database_url)
+    pool = await connect(s.database_url, s.schemas_dir)
     try:
         rep = await retention.run(pool, s, dry_run=args.dry_run)
     finally:

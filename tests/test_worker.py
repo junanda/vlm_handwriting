@@ -219,7 +219,7 @@ async def test_boxes_are_stored_after_the_result(pool, channel, settings):
     found = {"model": "m", "asked": 2, "boxes": {"header_context.tanggal": [0.1, 0.1, 0.2, 0.2]}}
 
     def find(path, profile, result, s):
-        at_start.append((path, profile, result["quality"]["latency_s"]))
+        at_start.append((path, profile["profile_name"], result["quality"]["latency_s"]))
         return found
 
     rec, log = await run_with_finder(pool, channel, settings, "yellow", find)

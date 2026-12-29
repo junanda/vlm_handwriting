@@ -11,6 +11,7 @@ import uvicorn
 from app.adapters import broker, health
 from app.adapters.db import events, pages, users
 from app.adapters.db.feed import PageFeed
+from app.adapters.schema_registry import get_profile
 from app.config import get_settings, model_settings, safe_url
 from app.domain.events import kind_of
 from app.domain.reading import CallResult
@@ -213,7 +214,7 @@ def test_pipeline_notes_each_step(tmp_path, mode, script, stages):
                                        error="output berulang: Budi" if v == "gagal" else None) for k, v in script.items()}
     seen = []
     s = dataclasses.replace(get_settings(), pipeline_mode=mode)
-    pipeline.process_page(str(img), "logbook_operasional", s, lambda *a: seen.append(a), make_reader=FakeClient)
+    pipeline.process_page(str(img), get_profile("logbook_operasional"), s, lambda *a: seen.append(a), make_reader=FakeClient)
     assert [n[0] for n in seen] == stages and all(n[1] == 2.0 for n in seen[:-1])
     if script.get("ocr") == "gagal":
         assert seen[0][2:] == ("error", "output berulang")

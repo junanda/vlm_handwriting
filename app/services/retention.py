@@ -19,8 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ..adapters.db import events, model_config, pages
-from ..adapters.schema_registry import load_profiles
+from ..adapters.db import document_types, events, model_config, pages
 from ..adapters.uploads import Uploads
 from ..config import Settings
 from ..domain.sampling import sample_below
@@ -44,14 +43,14 @@ class Report:
 
 def days_for(profile: dict | None, default: float | None) -> float | None:
     if profile is None:
-        return None  # profile file removed: keep the photo rather than guess
+        return None  # unknown document type: keep the photo rather than guess
     return profile.get("photo_retention_days", default)  # an explicit null keeps the photos
 
 
 async def due(pool, s: Settings, now: datetime | None = None) -> list[dict]:
     """Pages whose photo can go, oldest first."""
     now = now or datetime.now(timezone.utc)
-    profiles = load_profiles(s.schemas_dir)
+    profiles = await document_types.latest(pool)
     rows = await pages.decided_photos(pool, sample_below(s.review_sample_pct))
     out = []
     for r in rows:

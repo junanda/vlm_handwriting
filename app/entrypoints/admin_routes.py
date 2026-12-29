@@ -34,9 +34,8 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request,
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from ..adapters.db import audit, events, pages, users
+from ..adapters.db import audit, document_types, events, pages, users
 from ..adapters.db.feed import PageFeed
-from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
@@ -113,7 +112,7 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.post("/v1/admin/pages", dependencies=[Depends(from_dashboard)])
     async def upload_page(file: UploadFile = File(...), profile: str = Form(...), user=Depends(current_user),
                           pool=Depends(db), ch=Depends(mq)):
-        profiles = load_profiles(s.schemas_dir)
+        profiles = await document_types.latest(pool)
         if profile not in profiles or not users.can_open(user, profile):
             raise HTTPException(422, "jenis buku tidak dikenal atau bukan proyek Anda")
         view, is_new = await upload.receive(s, pool, ch, file, profiles[profile], str(uuid.uuid4()))
@@ -141,7 +140,7 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                           review_status: Annotated[Literal["none", "approved", "rephoto"] | None, Query(alias="review")] = None,
                           since: AwareDatetime | None = None, until: AwareDatetime | None = None,
                           user=Depends(current_user), pool=Depends(db)):
-        f = await export.export(pool, user["username"], load_profiles(s.schemas_dir), fmt=format,
+        f = await export.export(pool, user["username"], fmt=format,
                                 visible=review.visible_profiles(user, profile), status=status, gate=gate,
                                 review=review_status, since=since, until=until)
         return Response(f.content, media_type=f.media_type, headers={
@@ -229,7 +228,7 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
 
     @app.get("/v1/admin/config/test/{test_id}", dependencies=[Depends(admin)])
     async def config_test(test_id: uuid.UUID, pool=Depends(db)):
-        view = await model_config.test_view(pool, s, load_profiles(s.schemas_dir), test_id)
+        view = await model_config.test_view(pool, s, test_id)
         if view is None:
             raise HTTPException(404, "uji tidak ditemukan")
         return view

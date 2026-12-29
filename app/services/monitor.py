@@ -4,9 +4,8 @@ import asyncio
 from datetime import datetime
 
 from ..adapters import broker, health
-from ..adapters.db import events, pages, reviews
+from ..adapters.db import document_types, events, pages, reviews
 from ..adapters.db import model_config as config_store
-from ..adapters.schema_registry import load_profiles
 from ..config import Settings, model_settings, safe_url
 from ..domain.jobs import in_window, next_window_start, parse_window
 from ..domain.sampling import is_sampled, sample_below
@@ -33,7 +32,7 @@ async def overview(pool, channel, s: Settings, profiles: list[str] | None) -> di
         waiting = None  # RabbitMQ is down; the rest is still worth showing
     processing = await pages.in_progress(pool, profiles)
     if processing:
-        mode, known = (await model_config.effective(pool, s)).settings.pipeline_mode, load_profiles(s.schemas_dir)
+        mode, known = (await model_config.effective(pool, s)).settings.pipeline_mode, await document_types.latest(pool)
         for p in processing:
             p["steps"] = steps_of(known.get(p["profile"], {}), mode)
     return {
@@ -58,7 +57,7 @@ async def system_health(pool, channel, s: Settings) -> dict:
 
     s = (await model_config.effective(pool, s)).settings
     urls = {"vlm": s.vlm_base_url}
-    if s.pipeline_mode == "pola2" or any(p.get("pipeline") == "pola2" for p in load_profiles(s.schemas_dir).values()):
+    if s.pipeline_mode == "pola2" or any(p.get("pipeline") == "pola2" for p in (await document_types.latest(pool)).values()):
         urls["ocr"] = s.ocr_base_url
     reachable = await asyncio.gather(*(asyncio.to_thread(health.model_server, u, s.vlm_api_key) for u in urls.values()))
     workers = await events.workers(pool, WORKER_ALIVE_S)
@@ -92,7 +91,7 @@ async def configuration(pool, s: Settings) -> dict:
         "profiles": [{"name": n, "project_name": p["project_name"], "pipeline": p.get("pipeline") or s.pipeline_mode,
                       "pipeline_source": "profile" if p.get("pipeline") else "settings",
                       "self_consistency": bool(p.get("self_consistency"))}
-                     for n, p in load_profiles(s.schemas_dir).items()],
+                     for n, p in (await document_types.latest(pool)).items()],
         "workers": [{k: w[k] for k in ("worker_id", "online", "config")} for w in await events.workers(pool, WORKER_ALIVE_S)],
     }
 

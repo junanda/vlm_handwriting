@@ -84,11 +84,11 @@ def reader(content, error=None):
 def test_locate_page_keeps_a_truncated_answer_and_reports_a_failed_one():
     s = dataclasses.replace(get_settings(), locate_timeout_s=7)
     fake = reader('[{"bbox_2d": [10, 20, 110, 40], "text_content": "07:00"}, {"bbox', error="output truncated")
-    got = locate_page("x.jpg", "logbook_operasional", DATA, s, make_reader=fake)
+    got = locate_page("x.jpg", get_profile("logbook_operasional"), DATA, s, make_reader=fake)
     assert got["asked"] == 4 and got["boxes"] == {"extracted_records[0].jam": [0.01, 0.02, 0.11, 0.04]}
     assert fake.timeout == 7
     with pytest.raises(NotLocated, match="gagal menjawab"):
-        locate_page("x.jpg", "logbook_operasional", DATA, s, make_reader=reader("", error="APITimeoutError: isi"))
+        locate_page("x.jpg", get_profile("logbook_operasional"), DATA, s, make_reader=reader("", error="APITimeoutError: isi"))
 
 
 @pytest.mark.parametrize("error, down", [("APIConnectionError: x", True), ("APITimeoutError: x", False)])
@@ -96,5 +96,5 @@ def test_server_that_is_down_is_told_apart_from_a_page_that_takes_too_long(error
     fake = reader("", error)
     fake.find_writing = lambda self, path: CallResult("", None, None, 1.0, None, None, error=error, transient=True)
     with pytest.raises(NotLocated) as e:
-        locate_page("x.jpg", "logbook_operasional", DATA, get_settings(), make_reader=fake)
+        locate_page("x.jpg", get_profile("logbook_operasional"), DATA, get_settings(), make_reader=fake)
     assert e.value.server_down is down

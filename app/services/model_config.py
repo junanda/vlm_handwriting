@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, replace
 
 from ..adapters import health
-from ..adapters.db import events, pages
+from ..adapters.db import document_types, events, pages
 from ..adapters.db import model_config as store
 from ..config import Settings, safe_url
 from . import review
@@ -135,7 +135,7 @@ async def request_test(pool, s: Settings, user, page_id: str, values: dict, aliv
     return test_id
 
 
-async def test_view(pool, s: Settings, profiles: dict, test_id: uuid.UUID) -> dict | None:
+async def test_view(pool, s: Settings, test_id: uuid.UUID) -> dict | None:
     await store.expire_tests(pool, s.page_timeout_s + 60)
     t = await store.get_test(pool, test_id)
     if t is None:
@@ -146,6 +146,6 @@ async def test_view(pool, s: Settings, profiles: dict, test_id: uuid.UUID) -> di
     if t["result"] and page:
         meta = t["result"]["document_metadata"]
         as_page = {"result": t["result"], "review_reasons": meta["review_reasons"], "status": pages.DONE, "error": None}
-        out["result"] = {"data": review.model_data(as_page, profiles[page["profile"]]), "gate": meta["review_gate"],
+        out["result"] = {"data": review.model_data(as_page, await document_types.of_page(pool, page)), "gate": meta["review_gate"],
                          "issues": review.issues_of(as_page), "latency_s": t["result"]["quality"]["latency_s"]}
     return out

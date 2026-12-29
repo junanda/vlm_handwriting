@@ -1,8 +1,11 @@
 """PostgreSQL connection pool and the tables, created on first connect."""
 
 import json
+from pathlib import Path
 
 import asyncpg
+
+from . import document_types
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pages (
@@ -129,6 +132,23 @@ CREATE INDEX IF NOT EXISTS pages_unlocated ON pages (created_at DESC) WHERE loca
 -- Last time someone sent the page back to the queue; the wait for a model server that is down counts from here.
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS requeued_at timestamptz;
 
+-- Document types: which fields a page has and how they are checked. Every change is a new row, the newest counts.
+CREATE TABLE IF NOT EXISTS document_types (
+    name       text NOT NULL,                         -- same as pages.profile
+    version    integer NOT NULL,
+    definition jsonb NOT NULL,                        -- see app/domain/document_type.py
+    active     boolean NOT NULL DEFAULT true,         -- false: archived, no new pages
+    created_by text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (name, version)
+);
+CREATE OR REPLACE FUNCTION document_types_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'document_types is append-only'; END $$;
+CREATE OR REPLACE TRIGGER document_types_append_only BEFORE UPDATE OR DELETE ON document_types
+    FOR EACH ROW EXECUTE FUNCTION document_types_append_only();
+-- The version a page was last read with. NULL is not read yet, or read before this column: then version 1.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS profile_version integer;
+
 -- One stored page read with other settings, to compare. Purged by the retention job.
 CREATE TABLE IF NOT EXISTS config_tests (
     test_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -163,7 +183,9 @@ async def _init_conn(conn: asyncpg.Connection) -> None:
     await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
 
 
-async def connect(dsn: str, schema: str | None = None, min_size: int = 1, max_size: int = 5) -> asyncpg.Pool:
+async def connect(dsn: str, schemas_dir: Path, schema: str | None = None, min_size: int = 1,
+                  max_size: int = 5) -> asyncpg.Pool:
+    """schemas_dir holds the document types a new database starts with."""
     settings = {"search_path": schema} if schema else None
     pool = await asyncpg.create_pool(dsn, min_size=min_size, max_size=max_size, init=_init_conn,
                                      server_settings=settings)
@@ -171,4 +193,5 @@ async def connect(dsn: str, schema: str | None = None, min_size: int = 1, max_si
         # API and worker start together; concurrent CREATE OR REPLACE FUNCTION would collide.
         await conn.execute("SELECT pg_advisory_xact_lock(4711)")
         await conn.execute(SCHEMA)
+        await document_types.seed(conn, schemas_dir)
     return pool

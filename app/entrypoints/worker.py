@@ -32,11 +32,12 @@ import aio_pika
 from aio_pika.abc import AbstractIncomingMessage
 
 from ..adapters import broker, clock
-from ..adapters.db import audit, events, pages
+from ..adapters.db import audit, document_types, events, pages
 from ..adapters.db import model_config as config_store
 from ..adapters.db.connection import connect
 from ..adapters.vlm import VLMClient
 from ..config import Settings, get_settings, model_settings
+from ..domain.document_type import DefinitionError
 from ..domain.events import ERROR, INFO, WARNING, no_note
 from ..domain.jobs import in_window, parse_window, retry_delay_s
 from ..services import model_config
@@ -99,7 +100,11 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
         return Outcome(pages.FAILED, prio)
 
     try:
-        envelope = await asyncio.wait_for(asyncio.to_thread(process, rec["path"], rec["profile"], s, note),
+        profile = await document_types.of_page(pool, rec)
+    except (LookupError, DefinitionError) as e:
+        return await give_up_or_retry(str(e), runtime_down=False)
+    try:
+        envelope = await asyncio.wait_for(asyncio.to_thread(process, rec["path"], profile, s, note),
                                           s.page_timeout_s)
     except TimeoutError:
         reading = False
@@ -135,8 +140,9 @@ async def mark_fields(s: Settings, pool, find, rec) -> bool:
     started = asyncio.get_running_loop().time()
     level, locations, up = INFO, None, True
     try:
+        profile = await document_types.of_page(pool, rec)
         locations = await asyncio.wait_for(
-            asyncio.to_thread(find, rec["path"], rec["profile"], rec["result"], s), s.locate_timeout_s + 10)
+            asyncio.to_thread(find, rec["path"], profile, rec["result"], s), s.locate_timeout_s + 10)
         message = f"letak {len(locations['boxes'])} dari {locations['asked']} isian ditemukan"
     except asyncio.CancelledError:
         await pages.forget_locate_try(pool, page_id)
@@ -165,8 +171,9 @@ async def run_config_test(s: Settings, pool, process, test) -> None:
         page = await pages.get_page(pool, str(test["page_id"]))
         if page is None or page["photo_deleted_at"]:
             return await failed("foto halaman ini sudah dihapus")
+        profile = await document_types.of_page(pool, page)
         envelope = await asyncio.wait_for(
-            asyncio.to_thread(process, page["path"], page["profile"], model_config.apply(s, test["settings"]), no_note),
+            asyncio.to_thread(process, page["path"], profile, model_config.apply(s, test["settings"]), no_note),
             s.page_timeout_s)
     except TimeoutError:
         await failed(f"melebihi batas waktu {s.page_timeout_s:.0f} detik per halaman")
@@ -393,7 +400,7 @@ async def serve(s: Settings | None = None) -> None:
                     s.vlm_timeout_s, calls, s.page_timeout_s)
     while True:  # PostgreSQL or RabbitMQ may still be starting
         try:
-            pool = await connect(s.database_url)
+            pool = await connect(s.database_url, s.schemas_dir)
             break
         except OSError as e:
             log.warning("PostgreSQL unreachable (%s); retrying in 5 s", e)
