@@ -9,11 +9,11 @@ Kode memakai asyncpg dengan SQL langsung, bukan SQLAlchemy atau ORM lain. Bentuk
 | Yang ditentukan | Tempat |
 | :-- | :-- |
 | Tabel, indeks, trigger | `SCHEMA` di `app/adapters/db/connection.py` |
-| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `stats.py`, `events.py`, `users.py`, `model_config.py`, `audit.py` |
+| Query per tabel | `app/adapters/db/`: `pages.py`, `reviews.py`, `stats.py`, `events.py`, `users.py`, `model_config.py`, `document_types.py`, `audit.py` |
 | Isi permintaan HTTP | Model Pydantic di `app/entrypoints/review_routes.py` dan `admin_routes.py` |
-| Isian tiap jenis buku | JSON Schema di `schemas/*.json` |
+| Isian tiap jenis dokumen | Tabel `document_types`; `app/domain/document_type.py` membuat JSON Schema dan aturannya |
 
-Alasannya: hanya ada delapan tabel, isi halaman berbeda per jenis buku sehingga disimpan sebagai JSON, dan beberapa bagian memakai fitur khusus PostgreSQL (`LISTEN/NOTIFY`, trigger, `ON CONFLICT`, advisory lock). ORM layak dipertimbangkan lagi bila jumlah tabel dan relasinya bertambah banyak.
+Alasannya: hanya ada sembilan tabel, isi halaman berbeda per jenis buku sehingga disimpan sebagai JSON, dan beberapa bagian memakai fitur khusus PostgreSQL (`LISTEN/NOTIFY`, trigger, `ON CONFLICT`, advisory lock). ORM layak dipertimbangkan lagi bila jumlah tabel dan relasinya bertambah banyak.
 
 ## Hubungan antartabel
 
@@ -27,6 +27,7 @@ erDiagram
   worker_status }o..o{ pages : "pages"
   model_config |o..o{ pages : "config_version"
   pages |o..o{ config_tests : "page_id"
+  document_types |o..o{ pages : "profile, profile_version"
   pages {
     uuid page_id PK
     text profile
@@ -64,13 +65,18 @@ erDiagram
     uuid page_id
     jsonb settings
   }
+  document_types {
+    text name PK
+    integer version PK
+    jsonb definition
+  }
   worker_status {
     text worker_id PK
     uuid_array pages
   }
 ```
 
-Hanya `sessions.username` yang memakai foreign key. Garis putus-putus adalah hubungan tanpa foreign key, supaya audit log tetap utuh walaupun baris yang dirujuk tidak ada lagi. `profile` merujuk ke nama file di `schemas/`, bukan ke tabel.
+Hanya `sessions.username` yang memakai foreign key. Garis putus-putus adalah hubungan tanpa foreign key, supaya audit log tetap utuh walaupun baris yang dirujuk tidak ada lagi. `profile` dan `profile_version` merujuk ke `document_types`.
 
 ## `pages`
 
@@ -79,7 +85,7 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | Kolom | Tipe | Isi |
 | :-- | :-- | :-- |
 | `page_id` | uuid | Kunci utama. Bisa dibuat di HP supaya pengiriman ulang tidak menjadi halaman baru |
-| `profile` | text | Jenis buku, sama dengan nama file di `schemas/` |
+| `profile` | text | Jenis dokumen, sama dengan `document_types.name` |
 | `priority` | text | `high` atau `normal` |
 | `sha256` | text | Hash foto. Unik bersama `profile`: foto yang sama tidak diproses dua kali |
 | `path` | text | Lokasi foto di `UPLOAD_DIR` |
@@ -102,6 +108,7 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | `review_note` | text | Catatan, misalnya alasan foto ulang |
 | `review_version` | integer | Naik setiap keputusan dan setiap diantrekan ulang; mencegah keputusan dari formulir lama |
 | `config_version` | integer | Versi `model_config` saat terakhir dibaca; `0` berarti environment. Kosong bila belum dibaca |
+| `profile_version` | integer | Versi `document_types` saat terakhir dibaca; halaman selalu ditampilkan, dicek, dan diekspor dengan versi ini. Kosong bila belum dibaca. Halaman yang dibaca sebelum kolom ini ada dianggap versi 1 |
 | `ocr_confidence` | double precision | Rata-rata keyakinan kata dari model OCR, 0 sampai 1. Kosong pada Pola 1 dan halaman yang dibaca sebelum kolom ini ada |
 | `locations` | jsonb | Letak isian di foto, diisi sesudah `result`: langsung untuk halaman kuning dan merah, saat antrean kosong untuk halaman hijau dan halaman lama. Isinya `model`, `asked` (jumlah isian yang dicari), dan `boxes` berisi `[x1, y1, x2, y2]` per isian, 0 sampai 1 pada foto yang sudah tegak. Kosong bila belum dicari atau pencarian gagal |
 | `locate_tries` | integer | Berapa kali letak isian dicari; berhenti setelah 3 |
@@ -178,6 +185,21 @@ Pengaturan model yang disimpan admin dari dashboard. Setiap perubahan adalah bar
 | `changes` | jsonb | `{"nama": [lama, baru]}`, dibanding yang berlaku saat itu |
 | `restored_from` | integer | Versi yang dipakai lagi; `0` berarti environment. Kosong bila diisi lewat form |
 
+## `document_types`
+
+Isian dan aturan tiap jenis dokumen. Satu tabel untuk semua jenis; hasil bacanya tetap di `pages.result`. Setiap perubahan adalah baris baru dan versi terbaru yang berlaku; trigger menolak UPDATE dan DELETE.
+
+Saat API, worker, atau perintah di server mulai, file `schemas/*.json` yang jenisnya belum ada dimasukkan sebagai versi 1. Setelah itu isi database yang dipakai. Mengubah filenya tidak berpengaruh dan hanya dicatat sebagai peringatan di log.
+
+| Kolom | Tipe | Isi |
+| :-- | :-- | :-- |
+| `name` | text | Kunci utama bersama `version`, sama dengan `pages.profile` |
+| `version` | integer | Mulai dari 1, naik satu setiap perubahan |
+| `definition` | jsonb | Judul, petunjuk untuk model, isian kepala (`head`), dan kolom tabel (`rows`). Isian disimpan sebagai array karena JSONB tidak menjaga urutan kunci objek |
+| `active` | boolean | `false` berarti diarsipkan. Belum dipakai |
+| `created_by` | text | Admin yang menyimpan, atau `system` untuk isi awal |
+| `created_at` | timestamp with time zone | Waktu disimpan |
+
 ## `config_tests`
 
 Uji pengaturan pada satu halaman yang sudah ada. Hanya satu uji yang boleh berjalan. Isinya memuat isi halaman, jadi job retensi menghapusnya setelah 7 hari.
@@ -238,6 +260,7 @@ Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `repho
 | :-- | :-- | :-- |
 | `audit_log_append_only` | `audit_log` | Menolak perubahan dan penghapusan |
 | `model_config_append_only` | `model_config` | Menolak perubahan dan penghapusan |
+| `document_types_append_only` | `document_types` | Menolak perubahan dan penghapusan |
 | `pages_notify` | `pages` | Mengirim `NOTIFY` saat halaman dibuat atau status, gerbang, atau tinjauannya berubah. Isinya hanya ID, jenis buku, dan status; dipakai untuk pembaruan langsung di dashboard |
 
 ## Mengubah skema

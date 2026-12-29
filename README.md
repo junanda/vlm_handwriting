@@ -115,7 +115,7 @@ Untuk pengembangan, dua model berjalan bersama di Mac M1 Pro 32 GB (±10 GB memo
 | API | FastAPI, Uvicorn |
 | Antrean | RabbitMQ 4 (aio-pika) |
 | Database | PostgreSQL 16 (asyncpg) |
-| Validasi | JSON Schema per proyek + aturan di `schemas/*.json` |
+| Validasi | JSON Schema per proyek + aturan dari tabel `document_types` |
 | Bahasa | Python 3.12+, dikelola dengan uv |
 
 Ganti server inferensi cukup dengan mengubah `VLM_BASE_URL` dan `VLM_MODEL`; kode worker sama di Mac dan Ubuntu.
@@ -372,7 +372,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model
 
 ## Menambah proyek baru
 
-Satu jenis buku catatan = satu file di `schemas/`. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode.
+Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat API atau worker dijalankan ulang. Setelah masuk, isi database yang dipakai: mengubah file yang sama tidak berpengaruh lagi. Mengubahnya dari dashboard sedang dikerjakan, lihat [rencananya](docs/rencana-jenis-dokumen.md). File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode. File dengan aturan yang tidak dikenal `app/domain/document_type.py` ditolak saat mulai.
 
 ## Struktur
 
@@ -381,6 +381,7 @@ app/
   config.py             pengaturan dari environment
   domain/               aturan murni, tanpa I/O
     validator.py        aturan per proyek, flag '?', logprob, perbandingan dua pembacaan, gerbang HITL
+    document_type.py    definisi jenis dokumen menjadi JSON Schema dan aturan validasi
     normalize.py        rapikan output model: kolom kosong, jenis dokumen, tanggal
     confidence.py       confidence per kata dari logprob token
     reading.py          hasil satu panggilan model dan antarmuka PageReader
@@ -399,12 +400,12 @@ app/
   adapters/             akses ke dunia luar
     vlm.py              klien VLM: mode vlm, ocr, text_map, glm_ie; deteksi output berulang
     broker.py           topologi RabbitMQ dan publish
-    schema_registry.py  memuat schemas/*.json
+    schema_registry.py  memuat schemas/*.json, isi awal jenis dokumen
     uploads.py          berkas upload tus yang belum selesai
     clock.py            status sinkron jam server (chrony, timesyncd)
     health.py           cek server model dan sisa disk
     db/                 PostgreSQL: connection, pages, reviews, users (akun, sesi), audit (berantai hash),
-                        events (kejadian proses, status worker), feed (LISTEN/NOTIFY)
+                        document_types (jenis dokumen per versi), events (kejadian proses, status worker), feed (LISTEN/NOTIFY)
   entrypoints/          pintu masuk
     api.py              API upload dan status
     tus.py              upload resumable (protokol tus 1.0.0)
@@ -420,7 +421,7 @@ web/capture/          PWA lapangan, tanpa build step (ES module)
 web/review/           UI review validator yang lama, tanpa build step
 docs/                 PRD dashboard, panduan dashboard, skema database
 web/dashboard/        dashboard admin dan validator (SvelteKit), dengan uji Playwright
-schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
+schemas/              isi awal jenis dokumen: logbook_operasional, catatan_kesehatan, notulensi_rapat
 scripts/              server model, draf label, benchmark, evaluasi Kaggle, laporan
 reports/              hasil uji Fase 0
 docs/                 PRD dashboard

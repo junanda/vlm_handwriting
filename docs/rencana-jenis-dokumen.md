@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: menunggu persetujuan. Belum ada kode aplikasi yang diubah.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 selesai.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
