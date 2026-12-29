@@ -42,6 +42,13 @@ class Settings:
     ocr_prompt: str = field(default_factory=lambda: os.getenv("OCR_PROMPT", "Text Recognition:"))
     # OCR words below this confidence mark the fields that contain them as doubtful (Fase 0: 0.7).
     ocr_word_conf: float = field(default_factory=lambda: float(os.getenv("OCR_WORD_CONF", "0.7")))
+    # Place of each field on the photo, asked in one more VLM call: right after a yellow or red
+    # page, and for all other pages when the queue is empty.
+    # The VLM must be able to answer with coordinates (Qwen3-VL can).
+    locate_fields: bool = field(default_factory=lambda: _bool("LOCATE_FIELDS", "1"))
+    # About 40 tokens per piece of writing. Also what ends a repetition loop.
+    locate_max_tokens: int = field(default_factory=lambda: int(os.getenv("LOCATE_MAX_TOKENS", "4096")))
+    locate_timeout_s: float = field(default_factory=lambda: float(os.getenv("LOCATE_TIMEOUT_S", "180")))
     # More servers an admin may choose in the dashboard, comma separated. The two above are always on the list.
     model_servers: tuple[str, ...] = field(default_factory=lambda: tuple(
         u.strip() for u in os.getenv("MODEL_SERVERS", "").split(",") if u.strip()))

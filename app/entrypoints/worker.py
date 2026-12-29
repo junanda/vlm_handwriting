@@ -40,12 +40,15 @@ from ..config import Settings, get_settings, model_settings
 from ..domain.events import ERROR, INFO, WARNING, no_note
 from ..domain.jobs import in_window, parse_window, retry_delay_s
 from ..services import model_config
+from ..services.locating import NotLocated, locate_page
 from ..services.pipeline import process_page
 
 log = logging.getLogger("ocr.worker")
 _UNSET = object()
+SERVER_DOWN_PAUSE_S = 300  # before earlier pages are tried again
 GATE_NAMES = {"green": "hijau", "yellow": "kuning", "red": "merah"}
 read_page = partial(process_page, make_reader=VLMClient)
+find_fields = partial(locate_page, make_reader=VLMClient)
 
 
 @dataclass
@@ -125,6 +128,34 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     return Outcome(meta["review_gate"], prio)
 
 
+async def mark_fields(s: Settings, pool, find, rec) -> bool:
+    """Store where the fields of a claimed page stand on its photo. The reading is stored already and never changes
+    here; without boxes the page is checked as before. False when the model server does not answer."""
+    s, page_id = (await model_config.effective(pool, s)).settings, str(rec["page_id"])
+    started = asyncio.get_running_loop().time()
+    level, locations, up = INFO, None, True
+    try:
+        locations = await asyncio.wait_for(
+            asyncio.to_thread(find, rec["path"], rec["profile"], rec["result"], s), s.locate_timeout_s + 10)
+        message = f"letak {len(locations['boxes'])} dari {locations['asked']} isian ditemukan"
+    except asyncio.CancelledError:
+        await pages.forget_locate_try(pool, page_id)
+        raise
+    except (NotLocated, TimeoutError) as e:
+        level, message = WARNING, f"letak isian tidak dicari: {e or 'melebihi batas waktu'}"
+        up = not getattr(e, "server_down", False)
+    except Exception as e:
+        log.exception("page %s: fields not located", page_id)
+        level, message = WARNING, f"letak isian tidak dicari: {type(e).__name__}"
+    if locations is not None:
+        await pages.set_locations(pool, page_id, locations)
+    elif not up:
+        await pages.forget_locate_try(pool, page_id)
+    await events.record(pool, page_id, rec["profile"], "locate", level=level, message=message,
+                        duration_s=asyncio.get_running_loop().time() - started, attempt=rec["locate_tries"])
+    return up
+
+
 async def run_config_test(s: Settings, pool, process, test) -> None:
     """Read one stored page with settings that are not in use yet. Only the trial's own row is written."""
     async def failed(why: str) -> None:
@@ -155,9 +186,10 @@ async def run_config_test(s: Settings, pool, process, test) -> None:
 
 
 class Worker:
-    def __init__(self, s: Settings, pool, process=read_page, *, tick_s: float = 5,
+    def __init__(self, s: Settings, pool, process=read_page, *, find=None, tick_s: float = 5,
                  sweep_every_s: float = 60, grace_s: float = 25):
         self.s, self.pool, self.process = s, pool, process
+        self.find = find  # None: do not look for the fields on the photo
         self.window = parse_window(s.schedule_window)
         self.tick_s, self.sweep_every_s, self.grace_s = tick_s, sweep_every_s, grace_s
         self.inflight: set[asyncio.Task] = set()
@@ -171,6 +203,8 @@ class Worker:
         # Pages and trials share the model server, so together they stay within WORKER_MAX_JOBS.
         self.slots = asyncio.Semaphore(s.worker_max_jobs)
         self.trial: asyncio.Task | None = None
+        self.catching_up: asyncio.Task | None = None
+        self.catch_up_after = 0.0  # loop time
 
     def stop(self) -> None:
         self.stopping.set()
@@ -192,6 +226,7 @@ class Worker:
             await message.reject(requeue=False)
             return
         self.current.add(page_id)
+        acked = False
         try:
             out = await run_page(self.s, self.pool, self.process, page_id, bool(message.redelivered))
             if out.result == "retry":
@@ -199,9 +234,17 @@ class Worker:
                                      self.s.retry_steps_s, out.retry_delay_s)
             log.info("page %s -> %s", page_id, out.result)
             await message.ack()
+            acked = True
+            if self.find and self.s.locate_fields and out.result in ("yellow", "red"):
+                rec = await pages.claim_unlocated(self.pool, page_id)
+                if rec is not None:
+                    await mark_fields(self.s, self.pool, self.find, rec)
         except asyncio.CancelledError:
             raise
         except Exception:
+            if acked:
+                log.exception("page %s: boxes not stored", page_id)
+                return
             log.exception("page %s: storage or broker error, returning it to the queue", page_id)
             await asyncio.sleep(5)
             await message.nack(requeue=True)
@@ -239,6 +282,37 @@ class Worker:
             test = await config_store.claim_test(self.pool)
             if test is not None:
                 await run_config_test(self.s, self.pool, self.process, test)
+
+    def start_catching_up(self) -> None:
+        """With nothing else to do: find the fields on green pages, and on pages from before there were boxes."""
+        if (self.find and self.s.locate_fields and self.consumer_tag is not None and not self.inflight
+                and asyncio.get_running_loop().time() >= self.catch_up_after):
+            self.catching_up = asyncio.create_task(self.catch_up())
+            self.inflight.add(self.catching_up)
+            self.catching_up.add_done_callback(self.inflight.discard)
+
+    async def catch_up(self) -> None:
+        """One page at a time, so a photo that comes in waits for one page at most."""
+        try:
+            async with self.slots:
+                while not self.stopping.is_set() and not (await pages.count_by_status(self.pool)).get(pages.QUEUED):
+                    if self.consumer_tag is None or await config_store.test_waiting(self.pool):
+                        return
+                    rec = await pages.claim_unlocated(self.pool)
+                    if rec is None:
+                        return
+                    self.current.add(str(rec["page_id"]))
+                    try:
+                        if not await mark_fields(self.s, self.pool, self.find, rec):
+                            self.catch_up_after = asyncio.get_running_loop().time() + SERVER_DOWN_PAUSE_S
+                            return
+                    finally:
+                        self.current.discard(str(rec["page_id"]))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("boxes for earlier pages: trying again later")
+            self.catch_up_after = asyncio.get_running_loop().time() + SERVER_DOWN_PAUSE_S
 
     async def heartbeat(self) -> None:
         """For the dashboard only: failing to write it must not stop the worker from taking pages."""
@@ -279,6 +353,7 @@ class Worker:
                     await self.heartbeat()
                     await self.apply_window()
                     await self.start_trial()
+                    self.start_catching_up()
                     if loop.time() - last_sweep >= self.sweep_every_s:
                         await self.sweep()
                         last_sweep = loop.time()
@@ -323,7 +398,7 @@ async def serve(s: Settings | None = None) -> None:
         except OSError as e:
             log.warning("PostgreSQL unreachable (%s); retrying in 5 s", e)
             await asyncio.sleep(5)
-    worker = Worker(s, pool)
+    worker = Worker(s, pool, find=find_fields)
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, worker.stop)

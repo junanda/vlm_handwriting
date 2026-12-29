@@ -4,7 +4,8 @@ from collections.abc import Callable
 
 INFO, WARNING, ERROR = "info", "warning", "error"
 LEVELS = (INFO, WARNING, ERROR)
-STAGES = ("received", "queued", "started", "ocr", "map", "read", "compare", "validate", "retry", "done", "failed")
+STAGES = ("received", "queued", "started", "ocr", "map", "read", "compare", "validate", "retry", "done", "locate",
+          "failed")
 
 # note(stage, duration_s=None, level=INFO, message="")
 Note = Callable[..., None]

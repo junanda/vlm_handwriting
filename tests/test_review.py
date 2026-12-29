@@ -131,6 +131,18 @@ async def test_page_detail_is_logged_and_has_issues(reviewer, pool, settings):
     assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'view' AND page_id = $1", pid) == 1
 
 
+async def test_boxes_can_be_fetched_later_without_a_second_view(reviewer, pool, settings):
+    pid = await done_page(pool, settings)
+    assert (await reviewer.get(f"/v1/review/pages/{pid}")).json()["locations"] is None
+    assert (await reviewer.get(f"/v1/review/pages/{pid}/locations")).json() is None
+    found = {"model": "m", "asked": 1, "boxes": {"extracted_records[0].jam": [0.1, 0.2, 0.3, 0.4]}}
+    await pages.set_locations(pool, pid, found)
+    assert (await reviewer.get(f"/v1/review/pages/{pid}/locations")).json() == found
+    assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'view' AND page_id = $1", pid) == 1
+    other = await done_page(pool, settings, profile="catatan_kesehatan")
+    assert (await reviewer.get(f"/v1/review/pages/{other}/locations")).status_code == 404
+
+
 async def test_failed_page_starts_with_empty_form(reviewer, pool, settings):
     pid = await done_page(pool, settings, "red", status="failed", reasons=[])
     d = (await reviewer.get(f"/v1/review/pages/{pid}")).json()

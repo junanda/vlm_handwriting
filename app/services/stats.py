@@ -11,7 +11,7 @@ from . import model_config
 
 DAYS = 7
 GATES = ("green", "yellow", "red")
-STAGES = ("waiting", "ocr", "map", "read", "compare", "validate")
+STAGES = ("waiting", "ocr", "map", "read", "compare", "validate", "locate")
 
 
 def day_starts(now: datetime) -> list[datetime]:
