@@ -13,8 +13,8 @@ sudo ocr-admin users add rina --projects catatan_kesehatan,logbook_operasional
 
 | Menu | Validator | Admin |
 | :-- | :-- | :-- |
-| Ringkasan, Data, Unggah, Tinjau | Hanya jenis buku miliknya | Semua jenis buku |
-| Kesehatan sistem, Proses, Model | Tidak | Ya |
+| Dashboard, Data, Unggah, Tinjau | Hanya jenis buku miliknya | Semua jenis buku |
+| Kondisi sistem, Proses, Model | Tidak | Ya |
 
 Sesi berakhir setelah 12 jam (`REVIEW_SESSION_H`). Lima kali salah password mengunci akun selama 15 menit.
 
@@ -28,11 +28,24 @@ Sesi berakhir setelah 12 jam (`REVIEW_SESSION_H`). Lima kali salah password meng
 
 ## Menu
 
-### Ringkasan
+Di layar lebar menu ada di sisi kiri, di tablet menjadi deretan ikon, dan di HP pindah ke bawah layar. Di HP, Proses, Model, dan Keluar ada di tombol **Menu**.
 
-Menunjukkan halaman yang perlu dicek, yang sedang dibaca, dan jumlah per status. Angkanya berubah sendiri. Bila sambungan putus, muncul pemberitahuan beserta jam angka terakhir.
+### Dashboard
 
-Admin juga melihat kesehatan sistem, dengan masalah di urutan teratas:
+"Menunggu dicek" menghitung semua halaman yang menunggu, kapan pun masuknya. Kartu lain menghitung 7 hari terakhir. Angkanya berubah sendiri. Bila sambungan putus, muncul pemberitahuan beserta jam angka terakhir.
+
+| Kartu | Isi |
+| :-- | :-- |
+| Dokumen diproses | Halaman yang selesai dibaca, dibanding 7 hari sebelumnya |
+| Akurasi ekstraksi | Isian yang tidak diubah pengecek, dari halaman yang disetujui |
+| Status alur kerja | Bagian halaman masuk yang sudah selesai |
+| Keyakinan OCR | Rata-rata keyakinan model OCR pada tiap kata; hanya ada di Pola 2, dan bukan akurasi |
+| Alur persetujuan | Jumlah halaman di tiap langkah. "Selesai" mencakup yang disetujui dan yang lolos otomatis |
+| Perlu perhatian | Halaman yang perlu ditangani; tekan untuk membuka daftarnya |
+
+Arahkan kursor ke warna di grafik untuk melihat artinya, ketuk di HP, atau pindah dengan `Tab`. Kartu yang belum punya data menulis "Belum ada data".
+
+Admin juga melihat kondisi sistem, dengan masalah di urutan teratas. Rinciannya ada di menu Proses:
 
 | Tertulis | Artinya | Yang dilakukan |
 | :-- | :-- | :-- |
@@ -46,10 +59,22 @@ Admin juga melihat kesehatan sistem, dengan masalah di urutan teratas:
 
 - **Angka di menu Tinjau dan judul tab** selalu menunjukkan jumlah halaman yang perlu dicek.
 - **Pesan di pojok kanan bawah** muncul saat ada halaman baru yang perlu dicek. Halaman yang berdekatan digabung menjadi satu pesan, dan halaman yang masuk saat sambungan putus ikut dihitung. Validator hanya diberi tahu tentang jenis bukunya.
-- **Notifikasi browser** muncul saat Anda sedang membuka tab atau aplikasi lain. Tekan **Nyalakan notifikasi** di Ringkasan; pengaturan ini berlaku per browser. Isinya hanya jumlah dan jenis buku, paling sering sekali per menit. Tab dashboard harus tetap terbuka, dan alamatnya harus HTTPS atau `127.0.0.1`. Chrome di Android tidak mendukungnya.
+- **Notifikasi browser** muncul saat Anda sedang membuka tab atau aplikasi lain. Tekan lonceng di Dashboard, lalu **Nyalakan notifikasi**; pengaturan ini berlaku per browser. Isinya hanya jumlah dan jenis buku, paling sering sekali per menit. Tab dashboard harus tetap terbuka, dan alamatnya harus HTTPS atau `127.0.0.1`. Chrome di Android tidak mendukungnya.
 - **Peringatan admin** muncul di semua menu bila server model atau RabbitMQ tidak menjawab, tidak ada worker, antrean tidak bergerak, atau penyimpanan hampir penuh. Pemeriksaannya setiap 30 detik, dan masalah harus terlihat dua kali berturut-turut. "Tidak bergerak" berarti ada halaman menunggu tetapi tidak ada yang dibaca selama 15 menit di dalam jadwal proses.
 
-UI review (`/review/`) hanya memperbarui daftar antrean dan angka di judul tab. Pesan dan notifikasi browser muncul dari dashboard, jadi biarkan dashboard terbuka di tab lain saat mengecek.
+Selama menu Tinjau terbuka, pesan di pojok tidak muncul karena antreannya sudah memperbarui diri sendiri.
+
+### Tinjau
+
+1. Pilih halaman di antrean, atau tekan **Mulai dari yang teratas**. Halaman prioritas ada paling atas. Antrean bisa disaring menurut hasil dan jenis buku; **Sudah** berisi halaman yang sudah diputuskan.
+2. Cocokkan isian dengan foto. Kuning berarti model ragu, merah berarti melanggar aturan; alasannya ada di bawah isian. Aturan dicek ulang setiap kali isian berubah. Baris bisa ditambah atau dihapus.
+3. Tekan **Setujui** (Ctrl+Enter, atau Cmd+Enter di Mac). Halaman berikutnya langsung terbuka. Bila masih ada isian yang melanggar aturan, perbaiki, atau tekan **Sudah sesuai foto, setujui**.
+
+**Minta foto ulang** wajib disertai alasan, dan alasan itu tampil ke petugas. **Lewati** membuka halaman berikutnya tanpa keputusan.
+
+Perubahan yang belum disimpan tidak hilang diam-diam: pindah halaman meminta konfirmasi, dan bila sesi berakhir perubahan kembali setelah orang yang sama masuk lagi di tab itu. Bila validator lain memutuskan lebih dulu, keputusan Anda ditolak dan halaman bisa dimuat ulang.
+
+Setiap halaman punya alamat sendiri, `/admin/tinjau/<id>`. UI review lama di `/review/` masih bisa dibuka, dan akan dihapus setelah layar ini terbukti cukup.
 
 ### Data
 
@@ -76,7 +101,9 @@ Jangan tutup tab sebelum semua foto terkirim. Pindah menu tidak masalah.
 
 ### Proses (admin)
 
-Log kejadian proses, terbaru di atas. Untuk mencari masalah, pilih Tingkat "Peringatan dan error". Log tidak pernah memuat isi halaman dan dihapus setelah 90 hari (`EVENTS_RETENTION_DAYS`). Log teknis lengkap tetap ada di server: `journalctl -u ocr-worker`.
+Kondisi sistem, halaman yang sedang dibaca beserta tahapnya, dan lama rata-rata tiap tahap.
+
+Di bawahnya ada log kejadian proses, terbaru di atas. Untuk mencari masalah, pilih Tingkat "Peringatan dan error". Log tidak pernah memuat isi halaman dan dihapus setelah 90 hari (`EVENTS_RETENTION_DAYS`). Log teknis lengkap tetap ada di server: `journalctl -u ocr-worker`.
 
 ### Model (admin)
 
@@ -121,14 +148,21 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `lib/live.svelte.ts` | Pembaruan langsung dan angka ringkasan |
 | `lib/notify.svelte.ts` | Pesan halaman baru dan notifikasi browser |
 | `lib/ModelForm.svelte`, `lib/ConfigTest.svelte` | Form pengaturan model dan ujinya |
-| `lib/system.svelte.ts` | Kesehatan sistem dan peringatan admin |
+| `theme.css` | Semua warna, ukuran, dan kelas tampilan; aturannya di `DESIGN.md` |
+| `lib/Side.svelte` | Menu samping, juga dipakai laci Menu di HP |
+| `lib/stats.svelte.ts` | Angka 7 hari terakhir (`/v1/admin/stats`) |
+| `lib/tip.svelte.ts`, `lib/Tooltip.svelte` | Penjelasan grafik |
+| `lib/Sprite.svelte` | Gambar semua ikon |
+| `lib/system.svelte.ts` | Kondisi sistem dan peringatan admin |
 | `lib/uploads.svelte.ts` | Antrean unggah; tetap berjalan saat pindah menu |
+| `routes/tinjau/`, `lib/Check.svelte`, `lib/Field.svelte` | Layar Tinjau: antrean, satu halaman, satu isian |
+| `lib/draft.svelte.ts` | Isian yang sedang dikoreksi dan sorotannya |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |
 | `lib/types.ts` | Bentuk jawaban API. Ditulis tangan: ubah bersama endpoint-nya |
 | `lib/text.ts` | Istilah, tanggal, dan format angka |
 
 **Pembaruan langsung.** Trigger `pages_notify` mengirim perubahan lewat `NOTIFY`, API meneruskannya ke browser lewat `GET /v1/admin/stream`. Isinya hanya ID, jenis buku, dan status; browser lalu mengambil data terbaru lewat API biasa. Setelah sambungan pulih, semua angka diambil ulang karena perubahan selama putus tidak dikirim lagi.
 
-**Menambah menu.** Buat `routes/nama/+page.svelte`, lalu tambahkan tautannya di `routes/+layout.svelte`. Izin wajib diperiksa di endpoint (`app/entrypoints/admin_routes.py`); menyembunyikan menu saja tidak cukup.
+**Menambah menu.** Buat `routes/nama/+page.svelte`, lalu tambahkan tautannya di `lib/Side.svelte`. Izin wajib diperiksa di endpoint (`app/entrypoints/admin_routes.py`); menyembunyikan menu saja tidak cukup.
 
 **Keamanan.** Halaman memakai Content Security Policy yang menolak skrip, gambar, dan sambungan ke luar server. Jangan menambahkan font atau skrip dari CDN.

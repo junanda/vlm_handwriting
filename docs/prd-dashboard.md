@@ -189,7 +189,7 @@ GLM-OCR (tahap 1 Pola 2) hanya menghasilkan teks di pipeline sekarang, jadi kota
 
 | Menu | Rute | Peran |
 | :-- | :-- | :-- |
-| Ringkasan | `/admin/` | Semua, sesuai proyek |
+| Dashboard | `/admin/` | Semua, sesuai proyek |
 | Unggah | `/admin/unggah` | Semua, sesuai proyek |
 | Tinjau | `/admin/tinjau` | Semua, sesuai proyek |
 | Data | `/admin/data` | Semua, sesuai proyek |

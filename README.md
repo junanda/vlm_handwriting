@@ -176,7 +176,7 @@ uv run python -m app.entrypoints.users_cli add kepala --role admin     # admin m
 uv run python -m app.entrypoints.users_cli list
 ```
 
-Buka http://127.0.0.1:8100/review/ dan masuk.
+Buka http://127.0.0.1:8100/admin/tinjau dan masuk. UI review lama masih ada di `/review/`.
 
 - **Antrean "Perlu dicek"** berisi halaman kuning, merah, gagal diproses, dan sampel 5% halaman hijau (`REVIEW_SAMPLE_PCT`). Halaman prioritas tampil paling atas. Validator hanya melihat proyek yang ditugaskan.
 - **Foto di kiri, formulir di kanan.** Formulir dibuat dari skema proyek. Isian yang diragukan model disorot kuning dan isian yang melanggar aturan disorot merah, lengkap dengan alasannya. Sorotan dari model hilang setelah isiannya diubah. Aturan proyek dicek ulang setiap kali isian berubah.
@@ -211,7 +211,7 @@ Di server, job berjalan setiap hari pukul 02:30 lewat `deploy/systemd/ocr-retent
 
 ### Dashboard
 
-Dashboard ada di `/admin/`, memakai akun yang sama dengan UI review. Menunya: Ringkasan, Data, Unggah, dan Tinjau (membuka UI review) untuk semua akun, ditambah Proses dan Model untuk admin.
+Dashboard ada di `/admin/`, memakai akun yang sama dengan UI review. Menunya: Dashboard, Data, Unggah, dan Tinjau untuk semua akun, ditambah Proses dan Model untuk admin.
 
 Cara pakai tiap menu, susunan kode, dan cara build ada di [docs/dashboard.md](docs/dashboard.md). Tanpa hasil build, API tetap berjalan dan `/admin/` hanya menampilkan pesan bahwa dashboard belum dipasang.
 
@@ -224,7 +224,7 @@ Memakai login yang sama dengan UI review. Validator hanya melihat proyeknya send
 | `POST /v1/admin/pages` | Unggah foto; wajib memakai header `X-Requested-With: dashboard` | Admin, validator |
 | `GET /v1/admin/pages` | Semua halaman, dengan filter | Admin, validator |
 | `GET /v1/admin/pages/{id}/events` | Linimasa satu halaman | Admin, validator |
-| `GET /v1/admin/overview` | Jumlah per status dan warna, halaman yang sedang diproses, antrean | Admin, validator |
+| `GET /v1/admin/overview` | Jumlah per status dan warna, halaman yang sedang diproses beserta tahapnya, antrean | Admin, validator |
 | `GET /v1/admin/stats` | Angka 7 hari terakhir untuk kartu Dashboard: dokumen diproses, akurasi, keyakinan OCR, alur kerja, lama tiap tahap | Admin, validator |
 | `GET /v1/admin/stream` | Perubahan halaman secara langsung (Server-Sent Events) | Admin, validator |
 | `GET /v1/admin/health` | PostgreSQL, RabbitMQ, server model, worker, disk, jam | Admin |
@@ -412,7 +412,7 @@ app/
     users_cli.py        CLI akun dan cek audit log
     retention_cli.py    CLI job retensi
 web/capture/          PWA lapangan, tanpa build step (ES module)
-web/review/           UI review validator, tanpa build step
+web/review/           UI review validator yang lama, tanpa build step
 docs/                 PRD dashboard, panduan dashboard, skema database
 web/dashboard/        dashboard admin dan validator (SvelteKit), dengan uji Playwright
 schemas/              profil proyek: logbook_operasional, catatan_kesehatan, notulensi_rapat
