@@ -227,7 +227,7 @@ Siapa melakukan apa. Trigger menolak UPDATE dan DELETE, dan tiap baris membawa h
 | `prev_hash` | text | Hash baris sebelumnya |
 | `hash` | text | SHA-256 dari `prev_hash` dan isi baris ini |
 
-Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
+Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `export`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
 
 ## Trigger
 
