@@ -258,6 +258,39 @@ test('proses dan model: admin melihat, validator tidak', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'Model' })).toHaveCount(0);
 });
 
+test('gagal dibaca: admin mengantrekan ulang satu halaman atau semuanya', async ({ page }) => {
+	test.setTimeout(90_000); // each photo fails three times first
+	const again = page.getByRole('button', { name: /^Antrekan ulang/ });
+	await login(page, 'rina');
+	await page.goto('/admin/unggah');
+	const ids: string[] = [];
+	for (const name of ['gagal-1.jpg', 'gagal-2.jpg']) {
+		await chooser(page).setInputFiles(await photo(page, name, 0));
+		await expect(row(page, name)).toContainText('Gagal dibaca', { timeout: 30_000 });
+		ids.push((await row(page, name).getByRole('link').getAttribute('href'))!.split('/').pop()!);
+	}
+	await page.goto('/admin/data/' + ids[0]);
+	await expect(page.getByText('foto tidak bisa dibuka').first()).toBeVisible();
+	await expect(again).toHaveCount(0); // for admins
+	await page.getByRole('button', { name: 'Keluar' }).click();
+
+	await login(page, 'kepala', '/admin/data/' + ids[0]);
+	await again.click();
+	await expect(page.getByText('Kuning: perlu dicek')).toBeVisible({ timeout: 15_000 });
+	await expect(again).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Riwayat pengguna' })).toContainText('kepala mengantrekan ulang halaman');
+
+	await page.goto('/admin/proses');
+	const card = page.getByRole('region', { name: 'Gagal dibaca' });
+	await expect(card.getByRole('link', { name: ids[1].slice(0, 8) })).toBeVisible();
+	await expect(card.getByRole('link', { name: ids[0].slice(0, 8) })).toHaveCount(0);
+	await card.getByRole('button').click();
+	await expect(card).toContainText(/\d+ halaman masuk antrean lagi\./);
+	await expect(card.getByRole('button')).toHaveCount(0);
+	await page.goto('/admin/data/' + ids[1]);
+	await expect(page.getByText('Kuning: perlu dicek')).toBeVisible({ timeout: 15_000 });
+});
+
 test('audit: admin menyaring catatan dan mengecek keutuhannya, validator tidak', async ({ page }) => {
 	await login(page, 'rina');
 	const id = await readPage(page, 'audit.jpg', 200);

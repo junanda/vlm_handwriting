@@ -7,10 +7,12 @@
 	import { compare, show } from '#lib/diff.ts';
 	import Events from '#lib/Events.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import Icon from '#lib/Icon.svelte';
 	import Photo from '#lib/Photo.svelte';
+	import { session } from '#lib/session.svelte.ts';
 	import Tag from '#lib/Tag.svelte';
 	import { versionName } from '#lib/settings.ts';
-	import { ACTIONS, dateTime, pageLabel, reviewLabel, seconds, shortName } from '#lib/text.ts';
+	import { ACTIONS, dateTime, pageLabel, reviewLabel, seconds, sentence, shortName } from '#lib/text.ts';
 	import type { AuditEntry, Locations, PageDetail, PageEvent } from '#lib/types.ts';
 
 	const id = $derived(page.params.id!);
@@ -119,7 +121,21 @@
 
 	const p = $derived(detail?.page);
 	const finished = $derived(p?.status === 'done' || p?.status === 'failed');
-</script>
+	/** It ended without a result, and nobody has decided on it: reading it again loses nothing. */
+	const unread = $derived(finished && !detail?.model.name && !p?.review_status && !p?.photo_deleted_at);
+	let requeuing = $state(false);
+	let requeueError = $state('');
+	async function requeue() {
+		requeuing = true;
+		requeueError = '';
+		try {
+			await api('/v1/admin/pages/requeue', { page_ids: [id] }); // the page reloads when its status changes
+		} catch (e) {
+			requeueError = sentence((e as Error).message);
+		} finally {
+			requeuing = false;
+		}
+	}</script>
 
 <svelte:head>
 	<title>{live.todo ? `(${live.todo}) ` : ''}{detail ? shortName(detail.profile.project_name) : 'Halaman'} - OCR-VLM System</title>
@@ -153,8 +169,15 @@
 			{#if p.review_note}<p>Catatan: {p.review_note}</p>{/if}
 			{#if p.error}<p class="error">{p.error}</p>{/if}
 		</div>
-		{#if finished}<a class="btn" href={resolve('/tinjau/[[id]]', { id: p.page_id })}>{p.review_status ? 'Tinjau lagi' : 'Tinjau dan koreksi'}</a>{/if}
+		<div class="actions">
+			{#if unread && session.me?.role === 'admin'}
+				<button class="btn" disabled={requeuing} onclick={requeue}><Icon name="putar" />{requeuing ? 'Mengantrekan...' : 'Antrekan ulang'}</button>
+			{/if}
+			{#if finished}<a class="btn" href={resolve('/tinjau/[[id]]', { id: p.page_id })}>{p.review_status ? 'Tinjau lagi' : 'Tinjau dan koreksi'}</a>{/if}
+		</div>
 	</div>
+
+	{#if requeueError}<p class="notice bad" role="alert">{requeueError}</p>{/if}
 
 	<div class="columns">
 		<section class="card sheet" aria-label="Foto" bind:this={sheet}>
@@ -265,6 +288,11 @@
 		gap: 4px;
 		min-width: 0;
 		overflow-wrap: anywhere;
+	}
+	.title .actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
 	}
 	.columns {
 		display: grid;
