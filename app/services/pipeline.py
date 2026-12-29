@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from ..config import Settings, get_settings
 from ..domain.confidence import word_confidences
 from ..domain.events import ERROR, INFO, Note, kind_of, no_note
+from ..domain.money import read_amounts
 from ..domain.normalize import normalize
 from ..domain.reading import CallResult, PageReader
 from ..domain.validator import Issue, diff_leaves, review_gate, validate
@@ -28,11 +29,13 @@ def sha256_file(path: str) -> str:
 
 def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallResult], model: str,
                    extra_issues: list[Issue] | None = None, pipeline: str = "pola1",
-                   ocr_text: str | None = None, ocr_quality: dict | None = None) -> dict:
+                   ocr_text: str | None = None, ocr_quality: dict | None = None,
+                   unread: list[Issue] | None = None) -> dict:
+    """unread: a doubt for each amount in `data` that is empty because it could not be read."""
     primary = calls[0] if calls else None
     mean_prob = primary.mean_token_prob if primary else None
-    report = validate(data, profile, mean_prob)
-    report.issues.extend(extra_issues or [])
+    report = validate(data, profile, mean_prob, unread={i.path for i in unread or []})
+    report.issues.extend([*(unread or []), *(extra_issues or [])])
     for c in calls:
         if c.error:
             report.issues.append(Issue("(proses)", c.error, kind="process"))
@@ -92,6 +95,13 @@ def process_page(image_path: str, profile: dict, settings: Settings | None = Non
     return pola1(image_path, profile, s, make_reader, note=note)
 
 
+def _differences(data: dict, other: dict, profile: dict) -> list[str]:
+    """Fields another reading of the same page gives differently."""
+    other = normalize(other, profile)
+    read_amounts(other, profile)
+    return diff_leaves(data, other)
+
+
 def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
           extra: list[Issue] | None = None, note: Note = no_note) -> dict:
     """End-to-end VLM. Runs a second pass at a lower resolution when the profile asks for
@@ -99,14 +109,15 @@ def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
     client = make_reader(s)
     first = _noted(note, "read", client.extract_vlm(image_path, profile))
     data = normalize(first.data, profile)
+    unread = read_amounts(data, profile)
     calls, extra = [first], list(extra or [])
     if profile.get("self_consistency") and first.data is not None:
         second = _noted(note, "compare", client.extract_vlm(image_path, profile, max_side=int(s.img_max_side * 0.8)))
         calls.append(second)
         if second.data is not None:
-            for path in diff_leaves(data, normalize(second.data, profile)):
+            for path in _differences(data, second.data, profile):
                 extra.append(Issue(path, "hasil dua kali pembacaan berbeda", kind="doubt"))
-    return _checked(note, image_path, profile, data, calls, s.vlm_model, extra)
+    return _checked(note, image_path, profile, data, calls, s.vlm_model, extra, unread=unread)
 
 
 def doubtful_words(data: dict, words: list[tuple[str, float]], threshold: float) -> list[Issue]:
@@ -159,14 +170,15 @@ def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, 
     data = normalize(mapped.data, profile)
     calls = [ocr, mapped]
     words = word_confidences(ocr.content, ocr.token_logprobs)
-    extra = doubtful_words(data, words, s.ocr_word_conf)
+    extra = doubtful_words(data, words, s.ocr_word_conf)  # before "1.500.000" becomes a number, which OCR never wrote
+    unread = read_amounts(data, profile)
     ocr_quality = {"ocr_confidence": round(sum(p for _, p in words) / len(words), 4) if words else None,
                    "ocr_doubts": len(extra)}  # fields holding a word under the limit
     if profile.get("self_consistency") and mapped.data is not None:
         direct = _noted(note, "compare", client.extract_vlm(image_path, profile))
         calls.append(direct)
         if direct.data is not None:
-            for path in diff_leaves(data, normalize(direct.data, profile)):
+            for path in _differences(data, direct.data, profile):
                 extra.append(Issue(path, "OCR dan pembacaan langsung berbeda", kind="doubt"))
     return _checked(note, image_path, profile, data, calls, f"{s.ocr_model} + {s.vlm_model}", extra,
-                    pipeline="pola2", ocr_text=ocr.content, ocr_quality=ocr_quality)
+                    pipeline="pola2", ocr_text=ocr.content, ocr_quality=ocr_quality, unread=unread)

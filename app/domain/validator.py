@@ -2,7 +2,7 @@
 
 Review signals (model self-reported confidence is NOT used):
   1. JSON Schema violations
-  2. Business/format rules from the profile (date, regex, range, enum, blood pressure, required)
+  2. Business/format rules from the profile (date, regex, range, enum, blood pressure, required) and its sums
   3. '?' characters the model inserted for unreadable characters + field_flags it listed
   4. Low token probability (from logprobs), threshold calibrated on pilot data
 """
@@ -10,6 +10,7 @@ Review signals (model self-reported confidence is NOT used):
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from jsonschema import Draft202012Validator
 
@@ -107,6 +108,56 @@ def _check_rule(rule: dict, value) -> str | None:
     return None
 
 
+SUM_TOLERANCE = 1  # rupiah: totals are often rounded
+
+
+def _number(value) -> Decimal | None:
+    return Decimal(str(value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _written(n: Decimal) -> str:
+    """1234567.5 -> '1.234.567,5'"""
+    text = f"{n:,.2f}".rstrip("0").rstrip(".")
+    return text.translate(str.maketrans(",.", ".,"))
+
+
+def check_sums(data: dict, checks: list[dict], unread: set[str]) -> list[Issue]:
+    """The calculations of the document type (domain/document_type.py). One is left out while a number it needs is
+    empty, except that an empty cell adds nothing to a column and an empty discount or tax counts as 0. It is always
+    left out when an amount in it could not be read: the reviewer fills that in, and the sums are checked again."""
+    head = data.get("header_context") if isinstance(data.get("header_context"), dict) else {}
+    rows = [(f"extracted_records[{i}]", r) for i, r in enumerate(data.get("extracted_records") or []) if isinstance(r, dict)]
+    issues = []
+
+    def compare(path: str, sum_: str, expected: Decimal, stated: Decimal) -> None:
+        if abs(expected - stated) > SUM_TOLERANCE:
+            issues.append(Issue(path, f"{sum_} = {_written(expected)}, tetapi tertulis {_written(stated)}"))
+
+    for c in checks:
+        if c["kind"] == "kali":
+            for place, row in rows:
+                a, b, stated = (_number(row.get(c[k])) for k in "abc")
+                if None not in (a, b, stated):
+                    compare(f"{place}.{c['c']}", f"{_written(a)} × {_written(b)}", a * b, stated)
+            continue
+        path, stated = f"header_context.{c['c']}", _number(head.get(c["c"]))
+        if stated is None:
+            continue
+        if c["kind"] == "jumlah":
+            cells = [_number(row.get(c["a"])) for _, row in rows]
+            if any(f"{place}.{c['a']}" in unread for place, _ in rows) or all(n is None for n in cells):
+                continue
+            compare(path, "jumlah semua baris", sum(n for n in cells if n is not None), stated)
+        else:
+            a = _number(head.get(c["a"]))
+            if a is None or any(f"header_context.{c[k]}" in unread for k in "bd" if c.get(k)):
+                continue
+            less, more = (_number(head.get(c.get(k))) or Decimal(0) for k in "bd")
+            parts = [_written(a)] + [f"− {_written(abs(less))}"] * bool(less) + [f"+ {_written(more)}"] * bool(more)
+            compare(path, " ".join(parts), a - abs(less) + more, stated)  # a discount is often written as -15.000
+    return issues
+
+
 def _walk_strings(node, prefix=""):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -119,7 +170,9 @@ def _walk_strings(node, prefix=""):
         yield prefix, node
 
 
-def validate(data: dict, profile: dict, mean_token_prob: float | None = None) -> ValidationReport:
+def validate(data: dict, profile: dict, mean_token_prob: float | None = None,
+             unread: set[str] = frozenset()) -> ValidationReport:
+    """unread: paths that are empty because the writing could not be read. The caller reports those."""
     report = ValidationReport()
 
     for err in Draft202012Validator(profile["output_schema"]).iter_errors(data):
@@ -129,8 +182,10 @@ def validate(data: dict, profile: dict, mean_token_prob: float | None = None) ->
     for rule in profile.get("validation_rules", []):
         for path, value in iter_path(data, rule["path"]):
             msg = _check_rule(rule, value)
-            if msg:
+            if msg and path not in unread:
                 report.issues.append(Issue(path, msg, rule.get("severity", "error")))
+
+    report.issues.extend(check_sums(data, profile.get("checks", []), unread))
 
     for path, text in _walk_strings(data):
         if "?" in text:

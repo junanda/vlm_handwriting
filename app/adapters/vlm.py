@@ -54,6 +54,11 @@ Aturan:
 - Output HANYA JSON."""
 
 
+def reading_schema(profile: dict) -> dict:
+    """The form of the model's answer. It differs from the stored form for amounts of money (domain/money.py)."""
+    return profile.get("reading_schema", profile["output_schema"])
+
+
 def schema_template(schema: dict):
     """Turn a JSON Schema into an empty example object (GLM-OCR IE prompt format)."""
     t = schema.get("type")
@@ -151,7 +156,7 @@ class VLMClient:
     def extract_vlm(self, image_path: str, profile: dict, model: str | None = None, max_side: int | None = None) -> CallResult:
         """Pola 1: one call, image -> schema JSON."""
         b64, _ = prepare_image(image_path, max_side or self.s.img_max_side)
-        schema = profile["output_schema"]
+        schema = reading_schema(profile)
         messages = [
             {"role": "system", "content": build_system_prompt(profile)},
             {"role": "user", "content": [
@@ -171,7 +176,7 @@ class VLMClient:
 
     def map_text(self, ocr_text: str, profile: dict, model: str) -> CallResult:
         """Pola 2 stage 2: OCR text -> schema JSON with a text-only LLM call."""
-        schema = profile["output_schema"]
+        schema = reading_schema(profile)
         messages = [
             {"role": "system", "content": build_system_prompt(profile)},
             {"role": "user", "content": "Berikut hasil OCR mentah dari satu halaman dokumen tulisan tangan. "

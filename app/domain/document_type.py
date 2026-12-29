@@ -5,8 +5,12 @@ the columns in the form and the export, and what the model reads first. The JSON
 list of free-text fields are made from it here:
 
     {"title", "hint", "document_types": [...], "project_id", "schema_version", <the keys in OPTIONS>,
-     "head": [field, ...], "rows": [field, ...]}
+     "head": [field, ...], "rows": [field, ...], "checks"?: [check, ...]}
     field: {"key", "type", "required"?, "free"?, and per type "options" and "outside", "min" and "max", or "mask"}
+    check: one of these, with keys of number fields (see validator.check_sums)
+        {"kind": "kali", "a", "b", "c"}         a x b = c in every row
+        {"kind": "jumlah", "a", "c"}            column a added up = c in the head
+        {"kind": "total", "a", "b"?, "d"?, "c"} a - b + d = c in the head
 """
 
 import re
@@ -14,12 +18,17 @@ import re
 OPTIONS = ("lora_adapter", "self_consistency", "queue_priority", "pipeline", "photo_retention_days")
 TIME = r"^([01]\d|2[0-3]):[0-5]\d$"
 SYSTOLIC, DIASTOLIC = [70, 250], [40, 150]
+NUMBERS = ("angka", "uang")
+CHECKS = {"kali": {"a": "rows", "b": "rows", "c": "rows"}, "jumlah": {"a": "rows", "c": "head"},
+          "total": {"a": "head", "b": "head", "d": "head", "c": "head"}}
+_OPTIONAL = {("total", "b"), ("total", "d")}
 _FLAGS = {"type": "array", "items": {"type": "string"}}
 _TEXT = {"type": ["string", "null"]}
 _SCHEMAS = {
     "teks": _TEXT,
     "kode": _TEXT,
     "angka": {"type": ["number", "null"]},
+    "uang": {"type": ["number", "null"]},
     "tanggal": _TEXT | {"description": "Format YYYY-MM-DD"},
     "jam": _TEXT | {"description": "Format HH:MM"},
     "tekanan": _TEXT | {"description": "Format sistolik/diastolik"},
@@ -46,7 +55,13 @@ def mask_to_regex(mask: str) -> str:
     return "^" + "".join(u if n == 1 else f"{u}{{{n}}}" if u in (r"\d", "[A-Z]") else u * n for u, n in units) + "$"
 
 
-def _field_schema(f: dict) -> dict:
+# What the model is asked for; domain/money.py makes the number.
+_MONEY_AS_WRITTEN = _TEXT | {"description": "Nominal persis seperti tertulis, dengan titik dan komanya"}
+
+
+def _field_schema(f: dict, reading: bool = False) -> dict:
+    if reading and f["type"] == "uang":
+        return dict(_MONEY_AS_WRITTEN)
     if f["type"] == "pilihan":
         # "schema": the model can only answer with one of the options. Otherwise it writes what it sees.
         return {"type": "string", "enum": list(f["options"])} if f.get("outside") == "schema" else dict(_TEXT)
@@ -75,8 +90,8 @@ def _rule(f: dict) -> dict | None:
     return rule
 
 
-def _object(fields: list[dict], extra: dict | None = None) -> dict:
-    properties = {f["key"]: _field_schema(f) for f in fields} | (extra or {})
+def _object(fields: list[dict], extra: dict | None = None, reading: bool = False) -> dict:
+    properties = {f["key"]: _field_schema(f, reading) for f in fields} | (extra or {})
     return {"type": "object", "additionalProperties": False, "required": list(properties), "properties": properties}
 
 
@@ -84,15 +99,33 @@ def _paths(d: dict) -> list[tuple[str, dict]]:
     return [(f"header_context.{f['key']}", f) for f in d["head"]] + [(f"extracted_records[].{f['key']}", f) for f in d["rows"]]
 
 
+def _output_schema(d: dict, reading: bool = False) -> dict:
+    top = {
+        "document_type": {"type": "string", "enum": list(d["document_types"])},
+        "page_number_detected": {"type": ["integer", "null"]},
+        "header_context": _object(d["head"], reading=reading),
+        "extracted_records": {"type": "array", "items": _object(d["rows"], {"field_flags": _FLAGS}, reading)},
+    }
+    return {"type": "object", "additionalProperties": False, "required": list(top), "properties": top}
+
+
+def _checks(d: dict) -> list[dict]:
+    numbers = {part: {f["key"] for f in d[part] if f["type"] in NUMBERS} for part in ("head", "rows")}
+    for c in d.get("checks", []):
+        parts = CHECKS.get(c.get("kind"))
+        if parts is None or c.keys() - parts.keys() - {"kind"}:
+            raise DefinitionError(f"cek hitungan tidak dikenal: {c}")
+        for name, part in parts.items():
+            if c.get(name) not in numbers[part] and not (c.get(name) is None and (c["kind"], name) in _OPTIONAL):
+                raise DefinitionError(f"cek hitungan {c['kind']}: {c.get(name)} bukan isian angka atau uang di {part}")
+    return [dict(c) for c in d.get("checks", [])]
+
+
 def to_profile(name: str, version: int, d: dict) -> dict:
     """The profile used to read, check, show and export a page of this type."""
     try:
-        top = {
-            "document_type": {"type": "string", "enum": list(d["document_types"])},
-            "page_number_detected": {"type": ["integer", "null"]},
-            "header_context": _object(d["head"]),
-            "extracted_records": {"type": "array", "items": _object(d["rows"], {"field_flags": _FLAGS})},
-        }
+        money = [path for path, f in _paths(d) if f["type"] == "uang"]
+        checks = _checks(d)
         return {
             "profile_name": name,
             "version": version,
@@ -102,7 +135,9 @@ def to_profile(name: str, version: int, d: dict) -> dict:
             "allowed_document_types": list(d["document_types"]),
             "domain_instructions": d["hint"],
             **{k: d[k] for k in OPTIONS if k in d},
-            "output_schema": {"type": "object", "additionalProperties": False, "required": list(top), "properties": top},
+            "output_schema": _output_schema(d),
+            **({"reading_schema": _output_schema(d, reading=True), "money_fields": money} if money else {}),
+            **({"checks": checks} if checks else {}),
             "validation_rules": [{"path": path} | rule for path, f in _paths(d) if (rule := _rule(f))],
             "free_text_fields": [path for path, f in _paths(d) if f.get("free")],
         }
