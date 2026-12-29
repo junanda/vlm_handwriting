@@ -13,6 +13,9 @@ from datetime import datetime, timezone
 GENESIS = "0" * 64
 LOCK_KEY = 4712
 BACKWARDS_TOLERANCE_S = 1.0
+ACTIONS = ("login", "login_failed", "logout", "view", "upload", "approve", "rephoto", "photo_delete", "export",
+           "config_change", "config_test", "user_add", "user_passwd", "user_disable",
+           "clock_synced", "clock_unsynced", "clock_unknown")
 
 
 def _digest(prev_hash: str, at: datetime, actor: str, action: str, page_id, detail: dict) -> str:
@@ -56,6 +59,31 @@ async def verify(pool) -> tuple[bool, int | None, int]:
                 return False, r["id"], n
             prev = r["hash"]
     return True, None, n
+
+
+async def search(pool, *, actor: str | None = None, action: str | None = None, page_id=None,
+                 since: datetime | None = None, until: datetime | None = None, limit: int = 15,
+                 offset: int = 0) -> tuple[list[dict], int]:
+    """Newest first, and how many match in total. The name typed at a failed login is only shown when it is an
+    account: people type their password in that field by mistake."""
+    where = """($1::text IS NULL OR a.actor = $1) AND ($2::text IS NULL OR a.action = $2)
+               AND ($3::uuid IS NULL OR a.page_id = $3)
+               AND ($4::timestamptz IS NULL OR a.at >= $4) AND ($5::timestamptz IS NULL OR a.at < $5)"""
+    args = (actor, action, page_id, since, until)
+    rows = await pool.fetch(
+        f"""SELECT a.id, a.at, a.action, a.page_id, a.detail,
+                   CASE WHEN a.action <> 'login_failed' OR u.username IS NOT NULL THEN a.actor END AS actor
+            FROM audit_log a LEFT JOIN users u ON u.username = a.actor
+            WHERE {where} ORDER BY a.id DESC LIMIT $6 OFFSET $7""", *args, limit, offset)
+    total = await pool.fetchval(f"SELECT count(*) FROM audit_log a WHERE {where}", *args)
+    return [{"id": r["id"], "at": r["at"].isoformat(timespec="seconds"), "actor": r["actor"], "action": r["action"],
+             "page_id": str(r["page_id"]) if r["page_id"] else None, "detail": r["detail"]} for r in rows], total
+
+
+async def actors(pool) -> list[str]:
+    """Everyone in the log: people and the system's own programs. Not the names typed at failed logins."""
+    return [r["actor"] for r in await pool.fetch(
+        "SELECT DISTINCT actor FROM audit_log WHERE action <> 'login_failed' ORDER BY actor")]
 
 
 async def for_page(pool, page_id: str) -> list[dict]:
