@@ -17,6 +17,12 @@ DISK_LOW_PCT = 10
 STUCK_S = 15 * 60  # longer than the longest retry delay (RETRY_STEPS_S), during which waiting is normal
 
 
+def steps_of(profile: dict, pipeline_mode: str) -> list[str]:
+    """The stages (page_events) a page of this kind goes through while it is read."""
+    steps = ["ocr", "map"] if (profile.get("pipeline") or pipeline_mode) == "pola2" else ["read"]
+    return steps + (["compare"] if profile.get("self_consistency") else []) + ["validate"]
+
+
 async def overview(pool, channel, s: Settings, profiles: list[str] | None) -> dict:
     """Counts and pages in progress for the given projects; None means all of them."""
     window, now = parse_window(s.schedule_window), datetime.now().astimezone()
@@ -25,11 +31,16 @@ async def overview(pool, channel, s: Settings, profiles: list[str] | None) -> di
         waiting = await asyncio.wait_for(broker.waiting(channel, s.queue_name), 3)
     except Exception:
         waiting = None  # RabbitMQ is down; the rest is still worth showing
+    processing = await pages.in_progress(pool, profiles)
+    if processing:
+        mode, known = (await model_config.effective(pool, s)).settings.pipeline_mode, load_profiles(s.schemas_dir)
+        for p in processing:
+            p["steps"] = steps_of(known.get(p["profile"], {}), mode)
     return {
         "pages": await pages.count_by_status(pool, profiles),
         "gates": await pages.count_by_gate(pool, profiles),
         "todo": await reviews.todo_counts(pool, profiles, sample_below(s.review_sample_pct)),
-        "processing": await pages.in_progress(pool, profiles),
+        "processing": processing,  # with the steps of each page and the last one it finished
         "waiting": waiting,
         "schedule_window": s.schedule_window or None,
         "processing_now_allowed": in_window(window, now),

@@ -125,11 +125,13 @@ async def reading_activity(pool) -> tuple[int, int, float | None]:
 async def in_progress(pool, profiles: list[str] | None = None) -> list[dict]:
     rows = await pool.fetch(
         """SELECT page_id, profile, attempts, started_at,
-                  extract(epoch FROM now() - started_at)::float8 AS running_s
+                  extract(epoch FROM now() - started_at)::float8 AS running_s,
+                  (SELECT stage FROM page_events e WHERE e.page_id = pages.page_id ORDER BY id DESC LIMIT 1) AS stage
            FROM pages WHERE status = 'processing' AND ($1::text[] IS NULL OR profile = ANY($1))
            ORDER BY started_at LIMIT 100""", profiles)
     return [{"page_id": str(r["page_id"]), "profile": r["profile"], "attempts": r["attempts"],
-             "started_at": r["started_at"].isoformat(timespec="seconds"), "running_s": round(r["running_s"], 1)}
+             "started_at": r["started_at"].isoformat(timespec="seconds"), "running_s": round(r["running_s"], 1),
+             "stage": r["stage"]}
             for r in rows]
 
 

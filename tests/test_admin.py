@@ -262,7 +262,20 @@ async def test_overview_lists_pages_in_progress(admin, pool, channel, settings):
     await pages.claim(pool, pid, False)
     o = (await admin.get("/v1/admin/overview")).json()
     assert [p["page_id"] for p in o["processing"]] == [pid] and o["processing"][0]["running_s"] >= 0
+    assert o["processing"][0]["stage"] is None
+    await events.record(pool, pid, "logbook_operasional", "read", duration_s=2)
+    p = (await admin.get("/v1/admin/overview")).json()["processing"][0]
+    assert p["stage"] == "read" and p["steps"] == ["read", "validate"]
     assert o["waiting"] == 1 and o["pages"] == {"processing": 1} and o["processing_now_allowed"] is True
+
+
+@pytest.mark.parametrize("profile, mode, steps", [
+    ({}, "pola1", ["read", "validate"]),
+    ({}, "pola2", ["ocr", "map", "validate"]),
+    ({"pipeline": "pola1", "self_consistency": True}, "pola2", ["read", "compare", "validate"]),
+])
+def test_steps_follow_the_pipeline(profile, mode, steps):
+    assert monitor.steps_of(profile, mode) == steps
 
 
 async def test_worker_reports_and_signs_off(admin, pool, channel, settings, monkeypatch):
