@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desain page Jenis dokumen</title>
+<meta name="claude:search" content="Contoh interaktif page Jenis dokumen untuk OCR-VLM System. Admin menambah atau mengubah jenis dokumen, memilih isian kepala dan kolom tabel yang diambil, mengatur cek hitungan, melihat pratinjau lembar dan data JSON, lalu menguji. Tampilan dashboard terang dengan aksen biru. Nama lain: form builder, schema editor, mockup.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../src/theme.css">
+<style>
+	/* Everything below the sample note goes into the app with the page. */
+	[hidden] { display: none !important; }
+	.sample { margin-bottom: 20px; color: var(--accent-dark); background: var(--accent-bg); }
+	.types { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--gap); }
+	.type { display: flex; flex-direction: column; gap: 14px; }
+	.type .btn { align-self: start; margin-top: auto; }
+	.type.off .mini { opacity: .45; }
+	.type h2 + p { margin-top: 2px; }
+	.mini { display: grid; align-content: start; gap: 5px; height: 132px; padding: 14px 16px; overflow: hidden; background: #dfe5f0; border-radius: var(--r-control); }
+	.mini > div { display: grid; align-content: start; gap: 5px; height: 130px; padding: 12px; background: #fffefa; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); }
+	.mini i { display: block; height: 5px; border-radius: 3px; background: var(--accent); }
+	.mini .cols { display: flex; gap: 4px; margin-top: 5px; }
+	.mini .cols i { flex: 1; background: #b9c8ee; }
+	.mini .cols:first-of-type i { background: var(--ink); }
+	.edit { display: grid; gap: var(--gap); align-items: start; }
+	.edit > div { display: grid; gap: var(--gap); }
+	.card > h2 + .muted { margin: 2px 0 14px; }
+	.basics { display: grid; gap: 14px; }
+	.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; padding: 14px 0; border-top: 1px solid var(--line); }
+	.item > .field { grid-column: 1 / -1; }
+	.item .check { font-weight: 600; font-size: .9rem; }
+	.item .tools { grid-column: 1 / -1; display: flex; gap: 6px; }
+	.item .tools .check { margin-right: auto; }
+	.more-set { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; align-items: end; }
+	.item + .btn, .checks + .btn { margin-top: 6px; }
+	.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); font-weight: 600; }
+	.rule select { flex: 1 1 96px; width: auto; min-width: 0; }
+	.preview { position: static; }
+	.sheet-stage { max-height: 560px; margin-top: 14px; padding: 16px; overflow: auto; background: #dfe5f0; border-radius: var(--r-control); }
+	.sheet { padding: 20px 18px 26px; background: #fffefa; clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); }
+	.sheet h3 { margin: 0 26px 12px 0; }
+	.sheet dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; margin-bottom: 14px; }
+	.sheet dt { font-size: .8125rem; color: var(--muted); }
+	.sheet dd { font-weight: 600; overflow-wrap: anywhere; }
+	.sheet th, .sheet td { padding: 7px 10px 7px 0; font-size: .8125rem; vertical-align: top; }
+	pre { margin: 14px 0 0; padding: 16px; max-height: 560px; overflow: auto; font-size: .8125rem; line-height: 1.5; background: var(--bg); border-radius: var(--r-control); }
+	.save { position: sticky; bottom: calc(65px + env(safe-area-inset-bottom, 0px)); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px var(--pad); background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-over); }
+	.save p { flex: 1 1 200px; }
+	@media (max-width: 767px) { .save { padding: 10px 14px; } .save p { flex-basis: 100%; } .save .primary { flex: 1; } }
+	.result { display: grid; gap: 10px; margin-top: 14px; }
+	.result li + li { margin-top: 4px; }
+	.back { margin-bottom: 8px; }
+	.nav button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; font: inherit; font-weight: 500; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--r-control); }
+	.nav button:hover { background: var(--bg); }
+	@media (min-width: 768px) { .save { bottom: 14px; } }
+	@media (min-width: 768px) and (max-width: 1179px) { .nav button { flex-direction: column; justify-content: center; gap: 4px; min-height: 58px; padding: 6px 2px; font-size: .8125rem; line-height: 1.2; text-align: center; } }
+	@media (max-width: 767px) { .page-head { flex-wrap: wrap; } .page-head .actions .btn:not(.square) { display: inline-flex; } }
+	@container (min-width: 560px) {
+		.item { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; }
+		.item > .field, .item .tools { grid-column: auto; }
+	}
+	@container (min-width: 900px) {
+		.edit { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+		.preview { position: sticky; top: 16px; }
+	}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="i-dashboard" viewBox="0 0 20 20"><path d="M3 9.2 10 3l7 6.2V16a1.5 1.5 0 0 1-1.5 1.500h-11A1.5 1.5 0 0 1 3 16zM7 13.5V12M10 13.5V9.500M13 13.5V11" /></symbol>
+	<symbol id="i-tinjau" viewBox="0 0 20 20"><path d="M16 9V6.500L12 2.500H5.500A1.5 1.5 0 0 0 4 4v12a1.5 1.5 0 0 0 1.5 1.500H9M7.5 7h3M7.5 10.500h2M11 15l2.2 2.2 4.3-4.7" /></symbol>
+	<symbol id="i-data" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" /><path d="M2.5 8h15M2.5 12.300h15M7.5 8v8.5" /></symbol>
+	<symbol id="i-unggah" viewBox="0 0 20 20"><path d="M3 12.5V15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.500M10 12.5V3M6.3 6.5 10 3l3.7 3.5" /></symbol>
+	<symbol id="i-proses" viewBox="0 0 20 20"><circle cx="5" cy="5" r="2.3" /><circle cx="5" cy="15" r="2.3" /><path d="M5 7.300v5.400M10.5 5H18M10.5 15H18" /></symbol>
+	<symbol id="i-model" viewBox="0 0 20 20"><path d="M2 6h6.700M13.3 6H18M2 14h2.700M9.3 14H18" /><circle cx="11" cy="6" r="2.3" /><circle cx="7" cy="14" r="2.3" /></symbol>
+	<symbol id="i-audit" viewBox="0 0 20 20"><path d="M10 2.500 16.500 5v4.500c0 4-2.700 6.700-6.500 8-3.800-1.300-6.500-4-6.500-8V5ZM7.200 10l2 2 3.700-4" /></symbol>
+	<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3.5 5.500h13M3.5 10h13M3.5 14.500h13" /></symbol>
+	<symbol id="i-tambah" viewBox="0 0 20 20"><path d="M4.5 10h11M10 4.500v11" /></symbol>
+	<symbol id="i-foto" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" /><circle cx="7" cy="8" r="1.3" /><path d="m3 14.5 4-3.5 3 2.5 3.5-3.5 4 4" /></symbol>
+	<symbol id="i-jenis" viewBox="0 0 20 20"><path d="M12 2.500H5.500A1.500 1.500 0 0 0 4 4v12a1.500 1.500 0 0 0 1.500 1.500h9A1.500 1.500 0 0 0 16 16V6.500zM7 7h3M7 10.500h6M7 13.800h6M10 10.500v3.300"/></symbol>
+	<symbol id="i-naik" viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></symbol>
+	<symbol id="i-turun" viewBox="0 0 20 20"><path d="M10 4v12M5 11l5 5 5-5"/></symbol>
+	<symbol id="i-hapus" viewBox="0 0 20 20"><path d="M3.500 5.500h13M8 5.500V3.500h4v2M5.500 5.500l.7 11h7.600l.7-11M8.500 9v4.500M11.500 9v4.500"/></symbol>
+</svg>
+<div class="shell">
+	<div class="side">
+		<p class="brand">OCR-VLM <span>System</span></p>
+		<nav class="nav" aria-label="Pekerjaan" id="nav1"></nav>
+		<nav class="nav" aria-label="Sistem" id="nav2"></nav>
+		<div class="who"><span class="initial" aria-hidden="true">K</span><p><strong>kepala</strong><span class="muted">Administrator</span></p></div>
+	</div>
+	<div>
+		<header class="topbar"><p class="brand">OCR-VLM <span>System</span></p></header>
+		<main>
+			<p class="notice sample">Contoh desain. Semua tombol di page ini bisa dicoba, tetapi tidak ada yang disimpan ke server. Nama, angka, dan hasil uji adalah data contoh.</p>
+			<div id="view" class="board"></div>
+		</main>
+	</div>
+	<nav class="tabs" aria-label="Menu utama" id="tabs"></nav>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+{
+	const TYPES = {
+		teks: 'Teks', angka: 'Angka', uang: 'Uang (Rp)', tanggal: 'Tanggal', jam: 'Jam', pilihan: 'Pilihan',
+		kode: 'Kode berpola', yatidak: 'Ya atau tidak', daftar: 'Daftar nama', tekanan: 'Tekanan darah'
+	};
+	const WRITING = { tangan: 'Tulisan tangan', cetak: 'Teks cetak', campuran: 'Cetak dan tulisan tangan' };
+	const VALIDATORS = ['rina', 'dimas', 'sari'];
+	const $ = (s, el = document) => el.querySelector(s);
+	const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+	const icon = (n) => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+	const slug = (t) => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+	const rupiah = (n) => 'Rp' + Number(n).toLocaleString('id-ID');
+	const copy = (o) => JSON.parse(JSON.stringify(o));
+	let uid = 0;
+	const f = (label, type = 'teks', required = false, more = {}) => ({ id: ++uid, label, type, required, ...more });
+
+	const invoice = () => ({
+		title: 'Invoice', writing: 'cetak',
+		hint: 'Halaman berisi invoice dari penjual. Tulis nominal persis seperti di dokumen, termasuk titik ribuannya.',
+		head: [f('Nomor invoice', 'teks', true), f('Tanggal', 'tanggal', true), f('Jatuh tempo', 'tanggal'), f('Penjual', 'teks', true), f('Pembeli'),
+			f('Subtotal', 'uang'), f('Diskon', 'uang'), f('PPN', 'uang'), f('Total', 'uang', true)],
+		rows: [f('Nama barang', 'teks', true), f('Jumlah', 'angka', true), f('Satuan'), f('Harga satuan', 'uang', true), f('Total baris', 'uang', true)],
+		checks: [{ kind: 'kali', a: 'jumlah', b: 'harga_satuan', c: 'total_baris' }, { kind: 'jumlah', a: 'total_baris', c: 'subtotal' },
+			{ kind: 'total', a: 'subtotal', b: 'diskon', d: 'ppn', c: 'total' }],
+		validators: []
+	});
+	const blank = () => ({ title: '', writing: 'tangan', hint: '', head: [f('')], rows: [], checks: [], validators: [] });
+	const saved = (name, version, pages, def) => {
+		for (const x of [...def.head, ...def.rows]) x.key = slug(x.label);
+		return { name, version, pages, off: false, def };
+	};
+	let books = [
+		saved('logbook_operasional', 1, 7, { title: 'Logbook Operasional', writing: 'tangan', hint: 'Halaman berisi tabel catatan harian teknisi. Satuan seperti °C, kV, dan bar dipertahankan apa adanya.',
+			head: [f('Tanggal', 'tanggal', true), f('Lokasi atau unit'), f('Petugas piket', 'teks', true)],
+			rows: [f('Jam', 'jam'), f('Aktivitas atau temuan', 'teks', true), f('Status', 'pilihan', false, { options: 'Normal, Selesai, Proses, Rusak, Perlu Tindak Lanjut', loose: true }), f('Tindak lanjut'), f('Paraf', 'yatidak')],
+			checks: [], validators: ['rina'] }),
+		saved('catatan_kesehatan', 1, 3, { title: 'Buku Catatan Kesehatan', writing: 'tangan', hint: 'Singkatan medis umum: 1x1 berarti sekali sehari satu tablet.',
+			head: [f('Nama subjek', 'teks', true), f('Nomor registrasi', 'kode', false, { mask: 'REG-9999-9999' })],
+			rows: [f('Tanggal periksa', 'tanggal', true), f('Keluhan'), f('Tekanan darah', 'tekanan'), f('Berat badan kg', 'angka', false, { min: 2, max: 250 }), f('Tindakan dan terapi'), f('Pemeriksa', 'teks', true)],
+			checks: [], validators: ['dimas'] }),
+		saved('notulensi_rapat', 1, 1, { title: 'Notulensi Rapat', writing: 'tangan', hint: 'Bila tenggat ditulis tanpa tahun, pakai tahun dari tanggal rapat.',
+			head: [f('Judul rapat', 'teks', true), f('Tanggal', 'tanggal', true), f('Tempat'), f('Pemimpin rapat'), f('Notulis'), f('Peserta', 'daftar')],
+			rows: [f('Jenis', 'pilihan', true, { options: 'pembahasan, keputusan, tindak_lanjut' }), f('Isi', 'teks', true), f('PIC'), f('Tenggat', 'tanggal')],
+			checks: [], validators: ['rina', 'dimas'] })
+	];
+	let d = null, open = null, tab = 'lembar', dirty = false, result = '', errors = {}, asking = '';
+
+	const keyOf = (x) => x.key || slug(x.label);
+	const maskValue = (m = '') => { let n = 0; return m.replace(/[9A]/g, (c) => (c === '9' ? String(++n % 10) : 'A')); };
+	const SAMPLE = {
+		nomor_invoice: 'INV-0012', penjual: 'Toko Contoh', pembeli: 'PT Contoh Pembeli', tanggal: '2026-12-29', jatuh_tempo: '2027-01-12',
+		subtotal: 965000, diskon: 15000, ppn: 104500, total: 1054500,
+		nama_barang: ['Kertas A4', 'Tinta printer', 'Map plastik'], jumlah: [10, 4, 25], satuan: ['rim', 'botol', 'buah'],
+		harga_satuan: [55000, 85000, 3000], total_baris: [550000, 340000, 75000]
+	};
+	function sample(x, i) {
+		const s = SAMPLE[keyOf(x)], v = Array.isArray(s) ? s[i] : i === undefined ? s : undefined;
+		if (v !== undefined && (typeof v === 'number') === ['angka', 'uang'].includes(x.type)) return v;
+		return { angka: 12, uang: 150000, tanggal: '2026-12-29', jam: '08:30', pilihan: (x.options || 'Contoh').split(',')[0].trim(), kode: maskValue(x.mask),
+			yatidak: true, daftar: ['Contoh A', 'Contoh B'], tekanan: '120/80' }[x.type] ?? 'Contoh';
+	}
+	const show = (x, v) => (x.type === 'uang' ? rupiah(v) : x.type === 'yatidak' ? (v ? 'Ya' : 'Tidak') : Array.isArray(v) ? v.join(', ') : v);
+	const data = () => ({
+		header_context: Object.fromEntries(d.head.filter(keyOf).map((x) => [keyOf(x), sample(x)])),
+		extracted_records: d.rows.length ? [0, 1, 2].map((i) => Object.fromEntries(d.rows.filter(keyOf).map((x) => [keyOf(x), sample(x, i)]))) : []
+	});
+	const labelOf = (k) => [...d.head, ...d.rows].find((x) => keyOf(x) === k)?.label;
+
+	function broken(page) {
+		const out = [], h = page.header_context, rows = page.extracted_records;
+		for (const c of d.checks) {
+			if (c.kind === 'kali') rows.forEach((r, i) => { if (c.a && c.b && c.c && Math.abs(r[c.a] * r[c.b] - r[c.c]) > 1) out.push(`Baris ${i + 1}: ${r[c.a]} × ${rupiah(r[c.b])} = ${rupiah(r[c.a] * r[c.b])}, tetapi ${labelOf(c.c)} terbaca ${rupiah(r[c.c])}.`); });
+			else if (c.a && c.c) {
+				const sum = c.kind === 'jumlah' ? rows.reduce((n, r) => n + r[c.a], 0) : h[c.a] - (h[c.b] || 0) + (h[c.d] || 0);
+				if (Math.abs(sum - h[c.c]) > 1) out.push(`${c.kind === 'jumlah' ? `Jumlah semua ${labelOf(c.a)}` : 'Hitungan total'} = ${rupiah(sum)}, tetapi ${labelOf(c.c)} terbaca ${rupiah(h[c.c])}.`);
+			}
+		}
+		return out;
+	}
+
+	const mini = (def) => `<div class="mini" aria-hidden="true"><div>${def.head.slice(0, 5).map((x, i) => `<i style="width:${[62, 44, 52, 36, 48][i]}%"></i>`).join('')}${
+		[0, 1, 2, 3].map(() => `<div class="cols">${def.rows.map(() => '<i></i>').join('')}</div>`).join('')}</div></div>`;
+
+	function list() {
+		$('#view').innerHTML = `<div class="page-head"><div><h1>Jenis dokumen</h1><p>Dokumen yang bisa dibaca sistem, dan data yang diambil dari masing-masing.</p></div>
+			<div class="actions"><button class="btn primary" data-do="new">${icon('tambah')}Tambah jenis dokumen</button></div></div>
+			<div class="types">${books.map((b, i) => `<section class="card type${b.off ? ' off' : ''}" aria-labelledby="t${i}">${mini(b.def)}
+				<div><h2 id="t${i}">${esc(b.def.title)}</h2><p class="muted">${b.def.head.length} isian kepala, ${b.def.rows.length} kolom tabel</p>
+				<p class="muted num">${b.pages} halaman, versi ${b.version}</p>${b.off ? '<p class="muted"><strong>Diarsipkan.</strong> Tidak muncul di Unggah.</p>' : ''}</div>
+				<button class="btn" data-do="open" data-i="${i}">Ubah<span class="visually-hidden"> ${esc(b.def.title)}</span></button></section>`).join('')}</div>`;
+	}
+
+	const options = (list, v, none) => (none ? `<option value="">${none}</option>` : '') + list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+	function item(x, part, i, n) {
+		const id = `${part}-${x.id}`, name = esc(x.label || 'isian baru'), err = errors[x.id];
+		const more = {
+			pilihan: `<div class="field"><label for="${id}-o">Pilihannya, pisahkan dengan koma</label><input id="${id}-o" data-x="${x.id}" data-p="options" value="${esc(x.options)}"></div>
+				<label class="check"><input type="checkbox" id="${id}-l" data-x="${x.id}" data-p="loose"${x.loose ? ' checked' : ''}>Boleh nilai lain</label>`,
+			kode: `<div class="field"><label for="${id}-m">Pola</label><input id="${id}-m" data-x="${x.id}" data-p="mask" value="${esc(x.mask)}" aria-describedby="${id}-mh"><small id="${id}-mh">9 untuk angka, A untuk huruf. Contoh: REG-9999</small></div>`,
+			angka: `<div class="field"><label for="${id}-a">Paling kecil</label><input id="${id}-a" inputmode="decimal" data-x="${x.id}" data-p="min" value="${esc(x.min)}"></div>
+				<div class="field"><label for="${id}-b">Paling besar</label><input id="${id}-b" inputmode="decimal" data-x="${x.id}" data-p="max" value="${esc(x.max)}"></div>`
+		}[x.type];
+		return `<div class="item"><div class="field"><label for="${id}">Nama isian</label><input id="${id}" data-x="${x.id}" data-p="label" value="${esc(x.label)}"${err ? ` aria-invalid="true" aria-describedby="${id}-e"` : ''}>${err ? `<small class="error" id="${id}-e">${err}</small>` : ''}</div>
+			<div class="field"><label for="${id}-t">Jenis isian</label><select id="${id}-t" data-x="${x.id}" data-p="type"${x.key ? ' disabled title="Jenis isian yang sudah dipakai dikunci. Hapus lalu buat isian baru."' : ''}>${options(Object.entries(TYPES), x.type)}</select></div>
+			<div class="tools"><label class="check"><input type="checkbox" id="${id}-r" data-x="${x.id}" data-p="required"${x.required ? ' checked' : ''}>Wajib</label>
+			<button class="btn square bare" id="${id}-u" aria-label="Naikkan ${name}" data-do="up" data-part="${part}" data-i="${i}"${i ? '' : ' disabled'}>${icon('naik')}</button>
+			<button class="btn square bare" id="${id}-d" aria-label="Turunkan ${name}" data-do="down" data-part="${part}" data-i="${i}"${i < n - 1 ? '' : ' disabled'}>${icon('turun')}</button>
+			<button class="btn square bare" aria-label="Hapus ${name}" data-do="del" data-part="${part}" data-i="${i}">${icon('hapus')}</button></div>
+			${more ? `<div class="more-set">${more}</div>` : ''}</div>`;
+	}
+	function rule(c, i) {
+		const num = (part) => d[part].filter((x) => ['angka', 'uang'].includes(x.type) && keyOf(x)).map((x) => [keyOf(x), x.label]);
+		const sel = (p, part, what, none = 'Pilih isian') => `<select id="c${i}-${p}" aria-label="${what}" data-c="${i}" data-p="${p}">${options(num(part), c[p], none)}</select>`;
+		const body = { kali: () => `${sel('a', 'rows', 'Kolom pertama')} × ${sel('b', 'rows', 'Kolom kedua')} = ${sel('c', 'rows', 'Kolom hasil')}`,
+			jumlah: () => `Jumlah semua ${sel('a', 'rows', 'Kolom yang dijumlah')} = ${sel('c', 'head', 'Isian hasil')}`,
+			total: () => `${sel('a', 'head', 'Isian awal')} − ${sel('b', 'head', 'Pengurang', 'Tidak ada')} + ${sel('d', 'head', 'Penambah', 'Tidak ada')} = ${sel('c', 'head', 'Isian hasil')}` }[c.kind]();
+		return `<div class="rule">${body}<button class="btn square bare" aria-label="Hapus cek ${i + 1}" data-do="delrule" data-i="${i}">${icon('hapus')}</button></div>`;
+	}
+	function preview() {
+		const p = data(), box = $('#preview');
+		if (!box) return;
+		box.innerHTML = tab === 'json' ? `<pre tabindex="0" aria-label="Contoh data JSON">${esc(JSON.stringify(p, null, 2))}</pre>`
+			: `<div class="sheet-stage" tabindex="0" aria-label="Pratinjau lembar"><div class="sheet"><h3>${esc(d.title || 'Tanpa nama')}</h3><dl>${
+				d.head.filter(keyOf).map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(show(x, sample(x)))}</dd></div>`).join('')}</dl>${
+				d.rows.some(keyOf) ? `<table><thead><tr>${d.rows.filter(keyOf).map((x) => `<th>${esc(x.label)}</th>`).join('')}</tr></thead><tbody>${
+					[0, 1, 2].map((i) => `<tr>${d.rows.filter(keyOf).map((x) => `<td>${esc(show(x, sample(x, i)))}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</div></div>`;
+	}
+	function edit() {
+		const b = open === null ? null : books[open];
+		const part = (key, title, text, add) => `<section class="card" aria-labelledby="${key}-t"><h2 id="${key}-t">${title}</h2><p class="muted">${text}</p>${
+			d[key].map((x, i) => item(x, key, i, d[key].length)).join('')}<button class="btn" data-do="add" data-part="${key}">${icon('tambah')}${add}</button></section>`;
+		$('#view').innerHTML = `<button class="link back" data-do="back">Semua jenis dokumen</button>
+			<div class="page-head"><div><h1>${b ? esc(b.def.title) : 'Jenis dokumen baru'}</h1><p>${b ? `Versi ${b.version}. Menyimpan membuat versi ${b.version + 1}; ${b.pages} halaman yang sudah ada tetap memakai versinya.` : 'Tentukan data yang diambil, uji dengan satu foto, lalu simpan.'}</p></div></div>
+			<div class="edit"><div>
+			<section class="card" aria-labelledby="b-t"><h2 id="b-t">Dokumen</h2><p class="muted">Nama ini muncul di Unggah, Data, dan Tinjau.</p><div class="basics">
+				${b ? '' : `<div class="field"><label for="from">Mulai dari</label><select id="from"><option value="">Kosong</option><option value="invoice"${d.from === 'invoice' ? ' selected' : ''}>Contoh: Invoice</option>${books.map((x, i) => `<option value="${i}"${d.from === String(i) ? ' selected' : ''}>Salin ${esc(x.def.title)}</option>`).join('')}</select></div>`}
+				<div class="field"><label for="title">Nama jenis dokumen</label><input id="title" data-d="title" value="${esc(d.title)}"${errors.title ? ' aria-invalid="true" aria-describedby="title-e"' : ''}>${errors.title ? `<small class="error" id="title-e">${errors.title}</small>` : ''}</div>
+				<div class="field"><label for="writing">Isi dokumen</label><select id="writing" data-d="writing">${options(Object.entries(WRITING), d.writing)}</select></div>
+				<div class="field"><label for="hint">Petunjuk untuk model (boleh kosong)</label><textarea id="hint" rows="3" data-d="hint">${esc(d.hint)}</textarea><small>Hal yang tidak terlihat dari nama isiannya, misalnya arti singkatan.</small></div></div></section>
+			${part('head', 'Isian kepala', 'Data yang muncul sekali di setiap halaman.', 'Tambah isian')}
+			${part('rows', 'Kolom tabel', 'Data yang berulang di setiap baris. Jumlah barisnya mengikuti dokumen.', 'Tambah kolom')}
+			<section class="card" aria-labelledby="c-t"><h2 id="c-t">Cek hitungan</h2><p class="muted">Halaman yang hitungannya tidak cocok ditandai untuk dicek validator.</p>
+				<div class="checks">${d.checks.map(rule).join('')}</div>
+				<div class="actions-row"><button class="btn" data-do="addrule" data-kind="kali">${icon('tambah')}Perkalian per baris</button><button class="btn" data-do="addrule" data-kind="jumlah">${icon('tambah')}Jumlah kolom</button><button class="btn" data-do="addrule" data-kind="total">${icon('tambah')}Hitungan total</button></div></section>
+			<section class="card" aria-labelledby="v-t"><h2 id="v-t">Siapa yang boleh mengecek</h2><p class="muted">Admin selalu bisa membuka semua jenis dokumen.</p><div class="actions-row">${
+				VALIDATORS.map((v) => `<label class="check"><input type="checkbox" id="v-${v}" data-v="${v}"${d.validators.includes(v) ? ' checked' : ''}>${v}</label>`).join('&emsp;')}</div></section>
+			<section class="card" aria-labelledby="u-t"><h2 id="u-t">Uji dengan satu foto</h2><p class="muted">Foto dan hasilnya tidak masuk ke Data, dan dihapus setelah 7 hari.</p>
+				<button class="btn" data-do="test">${icon('foto')}Uji dengan foto contoh</button><div class="result" id="result" role="status">${result}</div></section>
+			${b ? `<section class="card" aria-labelledby="a-t"><h2 id="a-t">${b.off ? 'Pakai lagi' : 'Arsipkan'}</h2><p class="muted">${b.off ? 'Jenis dokumen ini muncul lagi di Unggah.' : 'Tidak muncul lagi di Unggah. Halaman dan datanya tetap ada, dan bisa dipakai lagi kapan saja.'}</p>
+				<div class="actions-row">${asking ? `<button class="btn primary" data-do="archive">Ya, arsipkan</button><button class="btn" data-do="noarchive">Batal</button>` : `<button class="btn" data-do="${b.off ? 'archive' : 'ask'}">${b.off ? 'Pakai lagi' : 'Arsipkan'}</button>`}</div></section>` : ''}
+			<div class="save"><p class="${Object.keys(errors).length ? 'error' : 'muted'}" role="status" id="state">${Object.keys(errors).length ? 'Belum bisa disimpan. Periksa isian yang ditandai merah.' : dirty ? 'Ada perubahan yang belum disimpan.' : 'Belum ada perubahan.'}</p>
+				<button class="btn" data-do="back">Batal</button><button class="btn primary" data-do="save">${b ? `Simpan versi ${b.version + 1}` : 'Simpan jenis dokumen'}</button></div>
+			</div>
+			<section class="card preview" aria-labelledby="p-t"><h2 id="p-t">Pratinjau</h2><p class="muted">Berubah mengikuti isian yang diatur.</p>
+				<div class="seg" role="group" aria-label="Bentuk pratinjau"><button data-do="tab" data-tab="lembar" aria-pressed="${tab === 'lembar'}">Lembar</button><button data-do="tab" data-tab="json" aria-pressed="${tab === 'json'}">Data tersimpan (JSONB)</button></div>
+				<div id="preview"></div></section></div>`;
+		preview();
+	}
+	function redraw(focus) {
+		const id = focus ?? document.activeElement?.id;
+		edit();
+		const el = id && document.getElementById(id);
+		if (el) (el.disabled ? el.parentElement.querySelector('button:not(:disabled)') : el)?.focus({ preventScroll: true });
+	}
+	function changed() {
+		dirty = true;
+		result = '';
+		$('#result').innerHTML = '';
+		$('#state').textContent = 'Ada perubahan yang belum disimpan.';
+		$('#state').className = 'muted';
+	}
+	function toast(text) {
+		$('#toast').textContent = text;
+		$('#toast').hidden = false;
+		clearTimeout(toast.t);
+		toast.t = setTimeout(() => ($('#toast').hidden = true), 4500);
+	}
+	function start(i) {
+		open = i;
+		d = i === null ? blank() : copy(books[i].def);
+		dirty = false; result = ''; errors = {}; asking = ''; tab = 'lembar';
+		edit();
+		scrollTo(0, 0);
+	}
+	function check() {
+		errors = {};
+		const same = books.some((b, i) => i !== open && slug(b.def.title) === slug(d.title));
+		if (!slug(d.title)) errors.title = 'Isi nama jenis dokumen.';
+		else if (same) errors.title = 'Nama ini sudah dipakai.';
+		for (const part of ['head', 'rows']) {
+			const seen = new Set();
+			for (const x of d[part]) {
+				const k = keyOf(x);
+				if (!slug(x.label)) errors[x.id] = 'Isi nama isian, atau hapus barisnya.';
+				else if (seen.has(k)) errors[x.id] = 'Nama ini sudah dipakai di bagian yang sama.';
+				seen.add(k);
+			}
+		}
+		if (!d.head.length && !d.rows.length) errors.title ??= 'Tambahkan paling sedikit satu isian.';
+		return !Object.keys(errors).length;
+	}
+	const actions = {
+		new: () => start(null),
+		open: (b) => start(+b.dataset.i),
+		back() {
+			if (dirty && !actions.back.sure) {
+				actions.back.sure = true;
+				$('#state').textContent = 'Perubahan belum disimpan. Tekan Batal sekali lagi untuk membuangnya.';
+				return toast('Perubahan belum disimpan. Tekan sekali lagi untuk membuangnya.');
+			}
+			actions.back.sure = false; d = null; list(); scrollTo(0, 0);
+		},
+		add(b) { const x = f(''); d[b.dataset.part].push(x); changed(); redraw(`${b.dataset.part}-${x.id}`); },
+		del(b) {
+			const [x] = d[b.dataset.part].splice(+b.dataset.i, 1), k = keyOf(x);
+			d.checks = d.checks.filter((c) => ![c.a, c.b, c.c, c.d].includes(k) || !k);
+			changed(); redraw(); toast(`${x.label || 'Isian'} dihapus.`);
+		},
+		up: (b) => move(b, -1), down: (b) => move(b, 1),
+		addrule(b) { d.checks.push({ kind: b.dataset.kind }); changed(); redraw(`c${d.checks.length - 1}-a`); },
+		delrule(b) { d.checks.splice(+b.dataset.i, 1); changed(); redraw(); },
+		tab(b) { tab = b.dataset.tab; document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b)); preview(); },
+		test(b) {
+			b.disabled = true;
+			$('#result').textContent = 'Worker sedang membaca foto.';
+			setTimeout(() => {
+				if (!d || !b.isConnected) return;
+				b.disabled = false;
+				const p = data(), row = p.extracted_records[1];
+				if (row && row.total_baris === 340000) row.total_baris = 840000; // a misread digit, to show what the checks do
+				const n = Object.keys(p.header_context).length + p.extracted_records.reduce((s, r) => s + Object.keys(r).length, 0), bad = broken(p);
+				result = `<p><strong>${n} isian terbaca, ${p.extracted_records.length} baris tabel.</strong></p>${bad.length ? `<div class="notice bad"><strong>Hitungan tidak cocok</strong><ul>${bad.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div><p class="muted">Contoh ini sengaja memuat satu angka yang salah baca. Di Tinjau, isiannya ditandai merah.</p>` : '<p class="notice good">Tidak ada yang melanggar aturan.</p>'}`;
+				$('#result').innerHTML = result;
+			}, 900);
+		},
+		ask() { asking = 'a'; redraw(); }, noarchive() { asking = ''; redraw(); },
+		archive() { const b = books[open]; b.off = !b.off; d = null; list(); scrollTo(0, 0); toast(`${b.def.title} ${b.off ? 'diarsipkan' : 'dipakai lagi'}.`); },
+		save() {
+			if (!check()) { edit(); const bad = $('[aria-invalid]'); bad?.focus(); return; }
+			for (const x of [...d.head, ...d.rows]) x.key ??= slug(x.label);
+			delete d.from;
+			if (open === null) books.push({ name: slug(d.title), version: 1, pages: 0, off: false, def: d });
+			else Object.assign(books[open], { def: d, version: books[open].version + 1 });
+			const t = d.title; d = null; dirty = false; list(); scrollTo(0, 0);
+			toast(`${t} disimpan. Sudah bisa dipilih di Unggah.`);
+		},
+		other: () => toast('Contoh ini hanya berisi page Jenis dokumen.')
+	};
+	function move(b, by) {
+		const a = d[b.dataset.part], i = +b.dataset.i;
+		[a[i], a[i + by]] = [a[i + by], a[i]];
+		changed(); redraw(b.id);
+	}
+	addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { if (b.dataset.do !== 'back') actions.back.sure = false; actions[b.dataset.do](b); } });
+	addEventListener('input', (e) => {
+		const t = e.target, v = t.type === 'checkbox' ? t.checked : t.value;
+		if (!d) return;
+		if (t.id === 'from') {
+			const src = v === '' ? blank() : v === 'invoice' ? invoice() : copy(books[+v].def);
+			if (v !== '' && v !== 'invoice') { src.title += ' (salinan)'; src.validators = []; for (const x of [...src.head, ...src.rows]) { delete x.key; x.id = ++uid; } }
+			d = { ...src, from: v }; errors = {}; changed(); return redraw();
+		}
+		if (t.dataset.v) d.validators = v ? [...d.validators, t.dataset.v] : d.validators.filter((x) => x !== t.dataset.v);
+		else if (t.dataset.c) d.checks[+t.dataset.c][t.dataset.p] = v;
+		else if (t.dataset.d) d[t.dataset.d] = v;
+		else if (t.dataset.x) {
+			const x = [...d.head, ...d.rows].find((y) => y.id === +t.dataset.x), was = keyOf(x);
+			x[t.dataset.p] = v;
+			if (t.dataset.p === 'label' && was && was !== keyOf(x)) for (const c of d.checks) for (const p of 'abcd') if (c[p] === was) c[p] = keyOf(x);
+			if (t.dataset.p === 'type') { changed(); return redraw(); }
+		} else return;
+		changed(); preview();
+	});
+	// New names must reach the lists of the calculation checks.
+	addEventListener('change', (e) => { if (d?.checks.length && e.target.dataset.p === 'label') d.checks.forEach((c, i) => { const el = document.querySelectorAll('.rule')[i]; if (el) el.outerHTML = rule(c, i); }); });
+
+	const link = ([n, t, here]) => (here ? `<a href="#jenis" aria-current="page">${icon(n)}${t}</a>` : `<button data-do="other">${icon(n)}${t}</button>`);
+	$('#nav1').innerHTML = [['dashboard', 'Dashboard'], ['tinjau', 'Tinjau'], ['data', 'Data'], ['unggah', 'Unggah']].map(link).join('');
+	$('#nav2').innerHTML = '<h2>Sistem</h2>' + [['proses', 'Proses'], ['model', 'Model'], ['jenis', 'Jenis dokumen', 1], ['audit', 'Audit']].map(link).join('');
+	$('#tabs').innerHTML = [['dashboard', 'Dashboard'], ['tinjau', 'Tinjau'], ['data', 'Data'], ['unggah', 'Unggah'], ['menu', 'Menu']].map(link).join('');
+	const hot = self.claude?.hot;
+	hot?.snapshot(() => ({ books, d, open, dirty, uid }));
+	const boot = (s) => { if (s?.books) ({ books, d, open, dirty, uid } = s); d ? edit() : list(); };
+	hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body>
+</html>
