@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 GENESIS = "0" * 64
 LOCK_KEY = 4712
 BACKWARDS_TOLERANCE_S = 1.0
-ACTIONS = ("login", "login_failed", "logout", "view", "upload", "approve", "rephoto", "photo_delete", "export",
+ACTIONS = ("login", "login_failed", "logout", "view", "upload", "approve", "rephoto", "photo_delete", "requeue", "export",
            "config_change", "config_test", "user_add", "user_passwd", "user_disable",
            "clock_synced", "clock_unsynced", "clock_unknown")
 

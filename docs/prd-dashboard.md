@@ -231,6 +231,7 @@ Mengikuti lapisan yang ada (`entrypoints` → `services` → `adapters` → `dom
 | `GET /v1/admin/stats` | Angka 7 hari terakhir untuk kartu Dashboard |
 | `GET /v1/admin/health` | Kesehatan sistem, khusus admin |
 | `GET /v1/admin/logs` | Kejadian proses |
+| `GET /v1/admin/unread`, `POST /v1/admin/pages/requeue` | Halaman tanpa hasil baca, dan mengantrekannya ulang; khusus admin |
 | `GET /v1/admin/audit`, `/audit/actors`, `/audit/verify` | Audit log, nama untuk saringan, dan cek keutuhan rantai hash |
 | `GET /v1/admin/stream` | Pembaruan langsung lewat Server-Sent Events |
 | `GET`, `PUT /v1/admin/config`; `POST /v1/admin/config/test` | Konfigurasi model |

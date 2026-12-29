@@ -91,6 +91,7 @@ export const ACTIONS: Record<string, string> = {
 	upload: 'mengunggah',
 	config_test: 'memakai halaman ini untuk menguji pengaturan model',
 	photo_delete: 'menghapus foto sesuai aturan retensi',
+	requeue: 'mengantrekan ulang halaman',
 	export: 'mengekspor data',
 	login: 'masuk',
 	login_failed: 'gagal masuk',

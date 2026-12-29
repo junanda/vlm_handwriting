@@ -100,12 +100,13 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | `reviewed_by` | text | Nama pengguna validator |
 | `reviewed_at` | timestamp with time zone | Waktu keputusan |
 | `review_note` | text | Catatan, misalnya alasan foto ulang |
-| `review_version` | integer | Naik setiap keputusan; mencegah dua validator saling menimpa |
+| `review_version` | integer | Naik setiap keputusan dan setiap diantrekan ulang; mencegah keputusan dari formulir lama |
 | `config_version` | integer | Versi `model_config` saat terakhir dibaca; `0` berarti environment. Kosong bila belum dibaca |
 | `ocr_confidence` | double precision | Rata-rata keyakinan kata dari model OCR, 0 sampai 1. Kosong pada Pola 1 dan halaman yang dibaca sebelum kolom ini ada |
 | `locations` | jsonb | Letak isian di foto, diisi sesudah `result`: langsung untuk halaman kuning dan merah, saat antrean kosong untuk halaman hijau dan halaman lama. Isinya `model`, `asked` (jumlah isian yang dicari), dan `boxes` berisi `[x1, y1, x2, y2]` per isian, 0 sampai 1 pada foto yang sudah tegak. Kosong bila belum dicari atau pencarian gagal |
 | `locate_tries` | integer | Berapa kali letak isian dicari; berhenti setelah 3 |
 | `locate_at` | timestamp with time zone | Terakhir kali letak isian mulai dicari |
+| `requeued_at` | timestamp with time zone | Terakhir kali diantrekan ulang dari dashboard. Batas tunggu server model dihitung dari sini |
 | `photo_deleted_at` | timestamp with time zone | Waktu foto dihapus job retensi. Barisnya tetap ada |
 
 ```mermaid
@@ -115,6 +116,8 @@ stateDiagram-v2
   processing --> queued: dicoba lagi
   processing --> done: selesai, atau melewati batas waktu (merah)
   processing --> failed: gagal terus
+  failed --> queued: diantrekan ulang admin
+  done --> queued: diantrekan ulang admin, hanya bila tanpa hasil
   done --> [*]
   failed --> [*]
 ```
@@ -227,7 +230,7 @@ Siapa melakukan apa. Trigger menolak UPDATE dan DELETE, dan tiap baris membawa h
 | `prev_hash` | text | Hash baris sebelumnya |
 | `hash` | text | SHA-256 dari `prev_hash` dan isi baris ini |
 
-Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `export`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
+Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `requeue`, `export`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
 
 ## Trigger
 

@@ -34,6 +34,19 @@ def image_format(path: Path) -> str:
     return fmt
 
 
+async def enqueue(s: Settings, pool, channel, page_id: str, profile: str, priority: str, message: str = "") -> None:
+    """Publish a stored page. If that fails the worker's sweep publishes it later."""
+    # Noted before publishing: an idle worker starts the page before publish() returns.
+    await events.record(pool, page_id, profile, "queued", message=message)
+    try:
+        await broker.publish(channel, s.queue_name, page_id, priority)
+        await pages.mark_enqueued(pool, page_id)
+    except Exception:
+        log.exception("publish failed for %s; left for the worker sweep", page_id)
+        await events.record(pool, page_id, profile, "retry", level=WARNING,
+                            message="RabbitMQ tidak menerima; worker mengantrekan ulang")
+
+
 async def accept(s: Settings, pool, channel, src: Path, *, page_id: str, profile: dict, sha256: str) -> tuple[dict, bool]:
     """Move a complete upload into place and queue it. Returns (public record, is_new).
 
@@ -53,14 +66,5 @@ async def accept(s: Settings, pool, channel, src: Path, *, page_id: str, profile
         raise
     name = profile["profile_name"]
     await events.record(pool, page_id, name, "received")
-    # The page is stored; if publishing fails the worker's sweep publishes it later.
-    # Noted before publishing: an idle worker starts the page before publish() returns.
-    await events.record(pool, page_id, name, "queued")
-    try:
-        await broker.publish(channel, s.queue_name, page_id, prio)
-        await pages.mark_enqueued(pool, page_id)
-    except Exception:
-        log.exception("publish failed for %s; left for the worker sweep", page_id)
-        await events.record(pool, page_id, name, "retry", level=WARNING,
-                            message="RabbitMQ tidak menerima; worker mengantrekan ulang")
+    await enqueue(s, pool, channel, page_id, name, prio)
     return pages.public_view(await pages.get_page(pool, page_id)), True
