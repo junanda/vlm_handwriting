@@ -64,6 +64,9 @@ const stampSeconds = new Intl.DateTimeFormat('id-ID', {
 });
 export const dateTime = (iso: string) => stamp.format(new Date(iso));
 export const dateTimeSeconds = (iso: string) => stampSeconds.format(new Date(iso));
+const stampFull = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
+/** With the year: for entries that are kept for good. */
+export const dateTimeFull = (iso: string) => stampFull.format(new Date(iso));
 export const seconds = (s: number) => (s < 0.1 ? '< 0,1 detik' : s < 60 ? `${decimal.format(s)} detik` : duration(s));
 
 export const STAGES: Record<string, string> = {
@@ -80,14 +83,25 @@ export const STAGES: Record<string, string> = {
 	locate: 'Cari letak isian',
 	failed: 'Gagal'
 };
-/** What a person did with a page, from the audit log. */
+/** What someone did, from the audit log; it follows the name in a sentence. */
 export const ACTIONS: Record<string, string> = {
 	view: 'membuka halaman',
 	approve: 'menyetujui',
 	rephoto: 'meminta foto ulang',
 	upload: 'mengunggah',
 	config_test: 'memakai halaman ini untuk menguji pengaturan model',
-	photo_delete: 'menghapus foto sesuai aturan retensi'
+	photo_delete: 'menghapus foto sesuai aturan retensi',
+	export: 'mengekspor data',
+	login: 'masuk',
+	login_failed: 'gagal masuk',
+	logout: 'keluar',
+	config_change: 'mengubah pengaturan model',
+	user_add: 'membuat akun',
+	user_passwd: 'mengganti password akun',
+	user_disable: 'menonaktifkan akun',
+	clock_synced: 'mencatat jam server tersinkron',
+	clock_unsynced: 'mencatat jam server tidak tersinkron',
+	clock_unknown: 'mencatat jam server tidak bisa dicek'
 };
 export const LEVELS: Record<string, string> = { info: 'Info', warning: 'Peringatan', error: 'Error' };
 

@@ -84,9 +84,33 @@ export interface PageEvent {
 export interface AuditEntry {
 	id: number;
 	at: string;
-	actor: string;
+	/** Null: the name typed at a failed login is not an account. */
+	actor: string | null;
 	action: string;
-	detail: { changed?: string[] };
+	detail: AuditDetail;
+}
+
+export interface AuditDetail {
+	changed?: string[];
+	accepted_issues?: string[];
+	duplicate?: boolean;
+	format?: string;
+	pages?: number;
+	filters?: Record<string, string | string[]>;
+	version?: number;
+	changes?: Record<string, unknown>;
+	restored_from?: number | null;
+	retention_days?: number;
+	user?: string;
+	role?: string;
+	projects?: string[];
+	detail?: string;
+	clock_warning?: string;
+}
+
+/** An entry in the audit log of the whole system. */
+export interface AuditRow extends AuditEntry {
+	page_id: string | null;
 }
 
 type Properties = Record<string, FieldSchema>;

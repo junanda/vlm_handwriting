@@ -11,6 +11,9 @@
   Admins only:
     GET  /v1/admin/health             PostgreSQL, RabbitMQ, model servers, workers, disk, clock
     GET  /v1/admin/logs               ?page_id=&profile=&stage=&level=&since=&until=&before_id=&limit=
+    GET  /v1/admin/audit              ?actor=&action=&page_id=&since=&until=&limit=&offset=: who did what
+    GET  /v1/admin/audit/actors       names to filter by
+    GET  /v1/admin/audit/verify       checks the hash chain of the whole audit log
     GET  /v1/admin/config             model settings in effect, where they come from, and earlier versions
     PUT  /v1/admin/config             {"base_version", "settings": {...}} or {"base_version", "restore": version}
     GET  /v1/admin/config/servers     servers to choose from and the models they offer
@@ -163,6 +166,25 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                    before_id: int | None = None, limit: Annotated[int, Query(ge=1, le=500)] = 100, pool=Depends(db)):
         return await events.search(pool, page_id=page_id, profile=profile, stage=stage, levels=level, since=since,
                                    until=until, before_id=before_id, limit=limit)
+
+    @app.get("/v1/admin/audit", dependencies=[Depends(admin)])
+    async def audit_log(actor: Annotated[str | None, Query(max_length=64)] = None,
+                        action: Literal[audit.ACTIONS] | None = None, page_id: uuid.UUID | None = None,
+                        since: AwareDatetime | None = None, until: AwareDatetime | None = None,
+                        limit: Annotated[int, Query(ge=1, le=200)] = 15, offset: Annotated[int, Query(ge=0)] = 0,
+                        pool=Depends(db)):
+        items, total = await audit.search(pool, actor=actor, action=action, page_id=page_id, since=since, until=until,
+                                          limit=limit, offset=offset)
+        return {"items": items, "total": total}
+
+    @app.get("/v1/admin/audit/actors", dependencies=[Depends(admin)])
+    async def audit_actors(pool=Depends(db)):
+        return await audit.actors(pool)
+
+    @app.get("/v1/admin/audit/verify", dependencies=[Depends(admin)])
+    async def verify_audit(pool=Depends(db)):
+        ok, broken_id, checked = await audit.verify(pool)
+        return {"ok": ok, "broken_id": broken_id, "checked": checked}
 
     @app.get("/v1/admin/config", dependencies=[Depends(admin)])
     async def config(pool=Depends(db)):

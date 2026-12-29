@@ -124,7 +124,7 @@ test('layar HP: tidak ada yang keluar dari lebar layar', async ({ page }) => {
 	await drawer.getByRole('link', { name: 'Model' }).click();
 	await expect(drawer).toBeHidden();
 	await expect(page).toHaveURL(/model$/);
-	for (const path of ['/admin/', '/admin/unggah', '/admin/data', '/admin/proses', '/admin/model']) {
+	for (const path of ['/admin/', '/admin/unggah', '/admin/data', '/admin/proses', '/admin/model', '/admin/audit']) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
@@ -256,6 +256,67 @@ test('proses dan model: admin melihat, validator tidak', async ({ page }) => {
 	await login(page, 'rina', '/admin/proses');
 	await expect(page.getByText('Menu ini hanya untuk admin.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Model' })).toHaveCount(0);
+});
+
+test('audit: admin menyaring catatan dan mengecek keutuhannya, validator tidak', async ({ page }) => {
+	await login(page, 'rina');
+	const id = await readPage(page, 'audit.jpg', 200);
+	await page.goto('/admin/data/' + id);
+	await expect(page.getByRole('region', { name: 'Riwayat pengguna' })).toContainText('rina membuka halaman');
+	await page.goto('/admin/audit');
+	await expect(page.getByText('Menu ini hanya untuk admin.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Audit' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Keluar' }).click();
+
+	await login(page, 'kepala');
+	await page.request.get('/v1/admin/export?format=json&gate=green&profile=logbook_operasional');
+	await page.getByRole('link', { name: 'Audit' }).click();
+	const rows = page.getByRole('region', { name: 'Catatan', exact: true }).locator('tbody tr');
+	await expect(rows.first()).toContainText('Mengekspor data');
+	await expect(rows.first()).toContainText(String(new Date().getFullYear())); // the log is kept for good
+	await expect(rows.first()).toContainText(/JSON, \d+ halaman; saringan: Logbook Operasional, hijau/);
+
+	await page.getByLabel('ID halaman').fill('salah');
+	await page.getByLabel('ID halaman').press('Enter');
+	await expect(page.getByText('Tempel ID halaman lengkap')).toBeVisible();
+	await page.getByLabel('ID halaman').fill(id);
+	await page.getByLabel('ID halaman').press('Enter');
+	await expect(rows).toHaveCount(2);
+	await page.getByLabel('Pengguna').selectOption('rina');
+	await page.getByLabel('Tindakan').selectOption('Mengunggah');
+	await expect(rows).toHaveCount(1);
+	await expect(page).toHaveURL(/pengguna=rina&tindakan=upload/);
+	await expect(rows.getByRole('link')).toHaveAttribute('href', '/admin/data/' + id);
+	await page.getByLabel('Tindakan').selectOption('Mengekspor data');
+	await expect(page.getByText('Tidak ada catatan yang sesuai saringan.')).toBeVisible();
+	await page.getByRole('link', { name: 'Hapus saringan' }).click();
+
+	// 15 at a time, so the page stays short.
+	for (let i = 0; i < 16; i++) await page.request.get('/v1/admin/export?format=json&gate=red');
+	await page.getByLabel('Tindakan').selectOption('Mengekspor data');
+	const pager = page.getByRole('navigation', { name: 'Pindah daftar' });
+	await expect(rows).toHaveCount(15);
+	await expect(pager.getByRole('button', { name: 'Lebih baru' })).toBeDisabled();
+	await pager.getByRole('button', { name: 'Lebih lama' }).click();
+	await expect(page).toHaveURL(/tindakan=export&mulai=15/);
+	await expect(pager).toContainText(/16-\d+ dari \d+/);
+	await page.getByLabel('Pengguna').selectOption('kepala'); // another filter starts at the newest again
+	await expect(page).not.toHaveURL(/mulai/);
+	await expect(rows).toHaveCount(15);
+
+	// On a phone: who and when on the first line, then what they did.
+	await page.setViewportSize({ width: 375, height: 760 });
+	const top = async (n: number) => (await rows.first().locator('td').nth(n).boundingBox())!.y;
+	expect(Math.abs((await top(0)) - (await top(1)))).toBeLessThan(8);
+	expect(await top(2)).toBeGreaterThan(await top(1));
+	expect(await top(3)).toBeGreaterThan(await top(2));
+
+	const check = page.getByRole('button', { name: 'Cek keutuhan' });
+	await check.click();
+	await expect(page.getByText(/^\s*Utuh\s*[\d.]+ catatan diperiksa, semuanya cocok\./)).toBeVisible();
+	await page.route('**/v1/admin/audit/verify', (r) => r.fulfill({ json: { ok: false, broken_id: 1, checked: 1 } }));
+	await check.click();
+	await expect(page.getByText('Catatan nomor 1 tidak cocok')).toBeVisible();
 });
 
 test('dashboard: angka 7 hari, penjelasan warna grafik, dan data yang belum ada', async ({ page }) => {

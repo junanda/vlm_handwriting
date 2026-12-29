@@ -51,13 +51,14 @@ def upload(client, profile="logbook_operasional", data=None, headers=HEADERS):
 
 # access
 
-@pytest.mark.parametrize("path", ["pages", f"pages/{uuid.uuid4()}/events", "overview", "stats", "stream", "health", "logs", "config"])
+@pytest.mark.parametrize("path", ["pages", f"pages/{uuid.uuid4()}/events", "overview", "stats", "stream", "health", "logs", "config",
+                                  "audit", "audit/actors", "audit/verify"])
 async def test_every_endpoint_needs_login(client, path):
     assert (await client.get(f"/v1/admin/{path}")).status_code == 401
     assert (await upload(client)).status_code == 401
 
 
-@pytest.mark.parametrize("path", ["health", "logs", "config"])
+@pytest.mark.parametrize("path", ["health", "logs", "config", "audit", "audit/actors", "audit/verify"])
 async def test_system_endpoints_are_for_admins(reviewer, path):
     assert (await reviewer.get(f"/v1/admin/{path}")).status_code == 403
 

@@ -216,6 +216,7 @@ GLM-OCR (tahap 1 Pola 2) hanya menghasilkan teks di pipeline sekarang, jadi kota
 | Data | `/admin/data` | Semua, sesuai proyek |
 | Proses dan log | `/admin/proses` | Admin |
 | Model | `/admin/model` | Admin |
+| Audit | `/admin/audit` | Admin |
 
 ### Backend
 
@@ -229,7 +230,8 @@ Mengikuti lapisan yang ada (`entrypoints` → `services` → `adapters` → `dom
 | `GET /v1/admin/overview` | Angka ringkasan dan halaman yang sedang diproses |
 | `GET /v1/admin/stats` | Angka 7 hari terakhir untuk kartu Dashboard |
 | `GET /v1/admin/health` | Kesehatan sistem, khusus admin |
-| `GET /v1/admin/logs`, `/audit` | Kejadian proses dan audit log |
+| `GET /v1/admin/logs` | Kejadian proses |
+| `GET /v1/admin/audit`, `/audit/actors`, `/audit/verify` | Audit log, nama untuk saringan, dan cek keutuhan rantai hash |
 | `GET /v1/admin/stream` | Pembaruan langsung lewat Server-Sent Events |
 | `GET`, `PUT /v1/admin/config`; `POST /v1/admin/config/test` | Konfigurasi model |
 | `GET /v1/admin/export` | Ekspor CSV atau JSON dengan saringan yang sama; CSV untuk satu jenis buku, paling banyak 5.000 halaman |
