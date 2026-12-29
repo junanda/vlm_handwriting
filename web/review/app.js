@@ -4,7 +4,7 @@ import { Viewer } from "./viewer.js";
 const $ = (s) => document.querySelector(s);
 const GATE = { red: "Merah", yellow: "Kuning", green: "Hijau (sampel)" };
 const ACTION = {
-  view: "membuka", approve: "menyetujui", rephoto: "minta foto ulang", login: "masuk", logout: "keluar",
+  view: "membuka", approve: "menyetujui", rephoto: "minta foto ulang", login: "masuk", logout: "keluar", upload: "mengunggah",
 };
 const timeFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fmt = (iso) => (iso ? timeFmt.format(new Date(iso)) : "-");
@@ -47,6 +47,8 @@ async function api(path, { method = "GET", body } = {}) {
 // Login
 
 function showLogin() {
+  stream?.close();
+  clearTimeout(streamTimer);
   $("#app").hidden = true;
   $("#login").hidden = false;
   $("#username").focus();
@@ -62,10 +64,19 @@ async function start() {
   $("#login").hidden = true;
   $("#app").hidden = false;
   $("#who").textContent = `${me.username} (${me.role === "admin" ? "admin" : "validator"})`;
+  const c = me.clock;
+  const warn = $("#clock-warn");
+  // Unknown only matters to whoever runs the server; a clock known to be off matters to everyone.
+  const show = c.synced === false || (c.synced === null && me.role === "admin");
+  warn.textContent = c.synced === false
+    ? `Jam server belum tersinkron (${c.detail}). Waktu di riwayat dan audit log bisa tidak tepat.`
+    : `Status jam server tidak diketahui: ${c.detail}.`;
+  warn.hidden = !show;
   state.profiles = Object.fromEntries(me.profiles.map((p) => [p.name, p.project_name]));
   const sel = $("#f-profile");
   sel.replaceChildren(new Option("Semua", ""), ...me.profiles.map((p) => new Option(short(p.project_name), p.name)));
   await loadQueue();
+  follow();
   const fromHash = location.hash.slice(1);
   if (fromHash) openPage(fromHash);
 }
@@ -91,6 +102,25 @@ $("#logout").addEventListener("click", async () => {
 
 // Queue
 
+// The queue follows changes as they happen. A dropped stream reconnects by itself and starts with `ready`.
+let stream, streamTimer, queueTimer;
+function follow() {
+  stream?.close();
+  clearTimeout(streamTimer);
+  stream = new EventSource("/v1/admin/stream");
+  const soon = () => {
+    queueTimer ??= setTimeout(async () => {
+      queueTimer = undefined;
+      await loadQueue().catch(() => {});
+    }, 1000);
+  };
+  stream.addEventListener("ready", soon);
+  stream.addEventListener("page", soon);
+  stream.onerror = () => {
+    if (stream.readyState === EventSource.CLOSED) streamTimer = setTimeout(follow, 15000);
+  };
+}
+
 async function loadQueue() {
   const q = new URLSearchParams({ queue: state.queue });
   if ($("#f-gate").value) q.set("gate", $("#f-gate").value);
@@ -98,14 +128,18 @@ async function loadQueue() {
   const data = await api(`/v1/review/pages?${q}`);
   state.items = data.items;
   const t = data.todo;
-  $("#n-todo").textContent = `(${t.red + t.yellow + t.green})`;
+  const n = t.red + t.yellow + t.green;
+  $("#n-todo").textContent = `(${n})`;
+  document.title = `${n ? `(${n}) ` : ""}Review hasil OCR`;
   renderQueue();
 }
 
 function renderQueue() {
+  const focused = $("#items").contains(document.activeElement) ? document.activeElement.dataset.id : null;
   $("#items").replaceChildren(...state.items.map((it) => {
     const b = document.createElement("button");
     b.type = "button";
+    b.dataset.id = it.page_id;
     if (it.page_id === state.current) b.setAttribute("aria-current", "true");
     const t = Object.assign(document.createElement("span"), { className: "t", textContent: short(state.profiles[it.profile] ?? it.profile) });
     if (it.priority === "high") t.append(Object.assign(document.createElement("span"), { className: "prio", textContent: "prioritas" }));
@@ -122,6 +156,7 @@ function renderQueue() {
     li.append(b);
     return li;
   }));
+  if (focused) $(`#items [data-id="${focused}"]`)?.focus({ preventScroll: true });
   $("#items-empty").hidden = state.items.length > 0;
 }
 
@@ -168,7 +203,7 @@ async function openPage(id) {
   $("#page-title").textContent = d.profile.project_name;
   $("#page-meta").textContent = [
     `Diunggah ${fmt(p.created_at)}`,
-    d.model.name ? `dibaca ${d.model.name.split("/").pop()}` : null,
+    d.model.name ? `dibaca ${d.model.name.split(" + ").map((m) => m.split("/").pop()).join(" lalu ")}` : null,
     p.latency_s ? `${Math.round(p.latency_s)} detik` : null,
   ].filter(Boolean).join(" · ");
   const st = $("#page-state");
@@ -181,6 +216,8 @@ async function openPage(id) {
     st.textContent += ` Sudah ${p.review_status === "approved" ? "disetujui" : "diminta foto ulang"} oleh ${p.reviewed_by}, ${fmt(p.reviewed_at)}.`;
   }
 
+  $("#ocr").hidden = !d.model.ocr_text;
+  $("#ocr-text").textContent = d.model.ocr_text ?? "";
   form.render(d.profile.output_schema, d.reviewed ?? d.model.data, d.reviewed ? [] : d.issues);
   resetDecision();
   loadHistory(id);

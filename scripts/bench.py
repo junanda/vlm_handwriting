@@ -23,11 +23,12 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.evaluation import aggregate, score_page  # noqa: E402
-from app.extractor import CallResult, VLMClient  # noqa: E402
-from app.pipeline import normalize  # noqa: E402
-from app.schema_registry import get_profile  # noqa: E402
-from app.validator import validate  # noqa: E402
+from app.adapters.schema_registry import get_profile  # noqa: E402
+from app.adapters.vlm import VLMClient  # noqa: E402
+from app.domain.evaluation import aggregate, score_page  # noqa: E402
+from app.domain.normalize import normalize  # noqa: E402
+from app.domain.reading import CallResult  # noqa: E402
+from app.domain.validator import validate  # noqa: E402
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".HEIC", ".JPG", ".JPEG", ".PNG")
 
@@ -35,6 +36,9 @@ IMG_EXT = (".jpg", ".jpeg", ".png", ".heic", ".HEIC", ".JPG", ".JPEG", ".PNG")
 def load_dataset(d: Path, limit: int | None):
     items = []
     for gt in sorted(d.glob("*.json")):
+        if gt.name.endswith(".draft.json"):  # model output nobody has checked yet (scripts/draft_labels.py)
+            print(f"  ! skip {gt.name}: draft, not checked")
+            continue
         img = next((gt.with_suffix(e) for e in IMG_EXT if gt.with_suffix(e).exists()), None)
         if img is None:
             print(f"  ! skip {gt.name}: no image")
@@ -105,7 +109,7 @@ def _row(name: str, size: int, it: dict, calls: list[CallResult], extra: dict | 
 
 
 def summarize(rows: list[dict]) -> str:
-    from app.evaluation import PageScore
+    from app.domain.evaluation import PageScore
 
     groups: dict[tuple, list[dict]] = {}
     for r in rows:

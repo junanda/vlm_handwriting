@@ -4,7 +4,7 @@ import uuid
 import asyncpg
 import pytest
 
-from app import audit, auth, store
+from app.adapters.db import audit, pages, users
 
 from .conftest import add_page, jpeg_bytes
 
@@ -49,14 +49,14 @@ async def done_page(pool, settings, gate="yellow", profile="logbook_operasional"
                                                    "page_number_detected": data["page_number_detected"]},
               "header_context": data["header_context"], "extracted_records": data["extracted_records"],
               "quality": {"latency_s": 2.0}}
-    await store.finish(pool, pid, status=status, gate=gate, review_reasons=reasons, latency_s=2.0,
+    await pages.finish(pool, pid, status=status, gate=gate, review_reasons=reasons, latency_s=2.0,
                        result=None if status == "failed" else result, error="model mati" if status == "failed" else None)
     return pid
 
 
 @pytest.fixture
 async def reviewer(client, pool):
-    await auth.add_user(pool, "rina", PW, "reviewer", ["logbook_operasional"])
+    await users.add_user(pool, "rina", PW, "reviewer", ["logbook_operasional"])
     r = await client.post("/v1/review/login", json={"username": "rina", "password": PW})
     assert r.status_code == 200
     return client
@@ -72,7 +72,7 @@ def corrected(**changes):
 
 
 async def test_login_sets_strict_httponly_cookie_and_logs(client, pool):
-    await auth.add_user(pool, "rina", PW)
+    await users.add_user(pool, "rina", PW)
     r = await client.post("/v1/review/login", json={"username": "rina", "password": PW})
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie
@@ -86,7 +86,7 @@ async def test_login_sets_strict_httponly_cookie_and_logs(client, pool):
 
 
 async def test_wrong_password_and_lockout(client, pool):
-    await auth.add_user(pool, "rina", PW)
+    await users.add_user(pool, "rina", PW)
     for _ in range(5):
         assert (await client.post("/v1/review/login", json={"username": "rina", "password": "salah"})).status_code == 401
     assert (await client.post("/v1/review/login", json={"username": "rina", "password": PW})).status_code == 429
@@ -131,6 +131,18 @@ async def test_page_detail_is_logged_and_has_issues(reviewer, pool, settings):
     assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'view' AND page_id = $1", pid) == 1
 
 
+async def test_boxes_can_be_fetched_later_without_a_second_view(reviewer, pool, settings):
+    pid = await done_page(pool, settings)
+    assert (await reviewer.get(f"/v1/review/pages/{pid}")).json()["locations"] is None
+    assert (await reviewer.get(f"/v1/review/pages/{pid}/locations")).json() is None
+    found = {"model": "m", "asked": 1, "boxes": {"extracted_records[0].jam": [0.1, 0.2, 0.3, 0.4]}}
+    await pages.set_locations(pool, pid, found)
+    assert (await reviewer.get(f"/v1/review/pages/{pid}/locations")).json() == found
+    assert await pool.fetchval("SELECT count(*) FROM audit_log WHERE action = 'view' AND page_id = $1", pid) == 1
+    other = await done_page(pool, settings, profile="catatan_kesehatan")
+    assert (await reviewer.get(f"/v1/review/pages/{other}/locations")).status_code == 404
+
+
 async def test_failed_page_starts_with_empty_form(reviewer, pool, settings):
     pid = await done_page(pool, settings, "red", status="failed", reasons=[])
     d = (await reviewer.get(f"/v1/review/pages/{pid}")).json()
@@ -152,7 +164,7 @@ async def test_approve_keeps_model_output_and_logs_changed_fields_only(reviewer,
     r = await reviewer.post(f"/v1/review/pages/{pid}", json={"decision": "approve", "data": corrected(), "version": 0})
     assert r.status_code == 200 and r.json()["review_status"] == "approved" and r.json()["version"] == 1
 
-    rec = await store.get_page(pool, pid)
+    rec = await pages.get_page(pool, pid)
     assert rec["result"]["extracted_records"][1]["jam"] == "09:3?"
     assert rec["reviewed"]["extracted_records"][1]["jam"] == "09:30"
     assert rec["reviewed"]["extracted_records"][0]["field_flags"] == []
@@ -219,7 +231,7 @@ async def test_missing_photo_is_410(reviewer, pool, settings):
 
 
 async def test_admin_sees_every_project(client, pool, settings):
-    await auth.add_user(pool, "admin1", PW, "admin")
+    await users.add_user(pool, "admin1", PW, "admin")
     await client.post("/v1/review/login", json={"username": "admin1", "password": PW})
     pid = await done_page(pool, settings, "red", profile="catatan_kesehatan")
     assert [i["page_id"] for i in (await client.get("/v1/review/pages")).json()["items"]] == [pid]
@@ -242,7 +254,7 @@ async def test_audit_log_is_append_only_and_chained(pool):
 
 
 def test_password_hashing():
-    h = auth.hash_password(PW)
+    h = users.hash_password(PW)
     assert h.startswith("scrypt$") and PW not in h
-    assert auth.check_password(PW, h) and not auth.check_password("salah", h)
-    assert not auth.check_password(PW, "rusak")
+    assert users.check_password(PW, h) and not users.check_password("salah", h)
+    assert not users.check_password(PW, "rusak")

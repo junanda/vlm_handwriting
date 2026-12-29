@@ -8,7 +8,7 @@ Wants=network-online.target
 User=ocr
 WorkingDirectory=/opt/ocr
 EnvironmentFile=/etc/ocr/ocr.env
-ExecStart=/opt/ocr/.venv/bin/python -m app.worker
+ExecStart=/opt/ocr/.venv/bin/python -m app.entrypoints.worker
 # SIGTERM: the worker stops consuming and waits up to 25 s; an unfinished page stays unacked and RabbitMQ redelivers it.
 KillSignal=SIGTERM
 TimeoutStopSec=30

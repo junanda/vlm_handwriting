@@ -3,7 +3,8 @@ import uuid
 
 import pytest
 
-from app import broker, store
+from app.adapters import broker
+from app.adapters.db import pages
 
 from .conftest import jpeg_bytes
 
@@ -21,7 +22,7 @@ async def test_upload_is_stored_and_published(client, pool, channel, settings):
     assert body["page_id"] == pid and body["status"] == "queued" and body["priority"] == "normal"
     assert (settings.upload_dir / f"{pid}.jpg").exists()
     assert not list(settings.upload_dir.glob(".tmp-*"))
-    assert (await store.get_page(pool, pid))["enqueued_at"] is not None
+    assert (await pages.get_page(pool, pid))["enqueued_at"] is not None
     assert await broker.waiting(channel, settings.queue_name) == 1
 
 
@@ -79,7 +80,7 @@ async def test_status_and_result_flow(client, pool):
     assert r.json()[pid]["status"] == "queued" and r.json()[other] is None
     assert (await client.get(f"/v1/pages/{pid}/result")).status_code == 409
 
-    await store.finish(pool, pid, status="done", gate="green", result={"ok": 1})
+    await pages.finish(pool, pid, status="done", gate="green", result={"ok": 1})
     assert (await client.get(f"/v1/pages/{pid}")).json()["gate"] == "green"
     assert (await client.get(f"/v1/pages/{pid}/result")).json() == {"ok": 1}
     assert (await client.get(f"/v1/pages/{uuid.uuid4()}")).status_code == 404

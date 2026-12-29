@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OCR-VLM System - template desain</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../src/theme.css">
+<style>
+	/* Only for showing the system; none of this goes into the app. */
+	[hidden] { display: none !important; }
+	.sample { margin-bottom: var(--gap); }
+	.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 18px; }
+	.swatches div { display: grid; grid-template-columns: 44px 1fr; gap: 0 12px; align-content: start; }
+	.swatches i { grid-row: span 2; height: 44px; border: 1px solid var(--field-line); border-radius: var(--r-small); }
+	.swatches code { font-size: .85rem; }
+	.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+	[data-view=komponen] > .card + .card { margin-top: var(--gap); }
+	.type p { padding: 8px 0; border-top: 1px solid var(--line); }
+	.shape { display: grid; place-content: center; width: 110px; height: 64px; background: var(--bg); border: 1px solid var(--field-line); font-size: .85rem; text-align: center; }
+	.space i { display: block; height: 14px; background: var(--accent); }
+	.space { display: grid; grid-template-columns: 60px 1fr; gap: 6px 12px; align-items: center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="m-green" viewBox="0 0 16 18"><path fill="currentColor" d="M1 1h9l5 5v11H1z"/><path fill="none" stroke="#fff" stroke-width="2" d="m4.4 10.4 2.6 2.7 4.7-5"/></symbol>
+	<symbol id="m-yellow" viewBox="0 0 16 18"><path fill="currentColor" d="M1 1h9l5 5v11H1z"/><path fill="none" stroke="#141b2d" stroke-width="1.9" d="M5.4 8.1c0-3 5-3 5-.3 0 1.9-2.5 1.8-2.5 3.8M7.9 13.1v1.9"/></symbol>
+	<symbol id="m-red" viewBox="0 0 16 18"><path fill="currentColor" d="M1 1h9l5 5v11H1z"/><path fill="none" stroke="#fff" stroke-width="2.1" d="M8 5.6v5.6M8 12.8v2.1"/></symbol>
+	<symbol id="m-wait" viewBox="0 0 16 18"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M2 2h7.6L14 6.4V16H2zM5 9h6M5 12.3h6"/></symbol>
+	<symbol id="m-run" viewBox="0 0 16 18"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M2 2h7.6L14 6.4V16H2z"/><path fill="currentColor" d="M2 9h12v7H2z"/></symbol>
+	<symbol id="i-dashboard" viewBox="0 0 20 20"><path d="M3 9.2 10 3l7 6.2V16a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 3 16zM7 13.5V12M10 13.5V9.500M13 13.5V11"/></symbol>
+	<symbol id="i-tinjau" viewBox="0 0 20 20"><path d="M16 9V6.500L12 2.500H5.500A1.500 1.500 0 0 0 4 4v12a1.500 1.500 0 0 0 1.500 1.500H9M7.500 7h3M7.500 10.500h2M11 15l2.200 2.200 4.300-4.700"/></symbol>
+	<symbol id="i-data" viewBox="0 0 20 20"><rect x="2.500" y="3.500" width="15" height="13" rx="2.500"/><path d="M2.500 8h15M2.500 12.300h15M7.500 8v8.500"/></symbol>
+	<symbol id="i-unggah" viewBox="0 0 20 20"><path d="M3 12.5V15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.500M10 12.5V3M6.300 6.500 10 3l3.700 3.500"/></symbol>
+	<symbol id="i-proses" viewBox="0 0 20 20"><circle cx="5" cy="5" r="2.300"/><circle cx="5" cy="15" r="2.300"/><path d="M5 7.300v5.400M10.500 5H18M10.500 15H18"/></symbol>
+	<symbol id="i-model" viewBox="0 0 20 20"><path d="M2 6h6.700M13.300 6H18M2 14h2.700M9.300 14H18"/><circle cx="11" cy="6" r="2.300"/><circle cx="7" cy="14" r="2.300"/></symbol>
+	<symbol id="i-lonceng" viewBox="0 0 20 20"><path d="M5 8.500a5 5 0 0 1 10 0c0 4 1.700 5.500 1.700 5.500H3.300S5 12.500 5 8.500M8.300 17a2 2 0 0 0 3.400 0"/></symbol>
+	<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3.500 5.500h13M3.500 10h13M3.500 14.500h13"/></symbol>
+	<symbol id="i-tutup" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+	<symbol id="i-lembar" viewBox="0 0 20 20"><path d="M16 6.500 12 2.500H5.500A1.500 1.500 0 0 0 4 4v12a1.500 1.500 0 0 0 1.500 1.500h9A1.500 1.500 0 0 0 16 16zM7.500 9h5M7.500 12.500h5"/></symbol>
+	<symbol id="i-cocok" viewBox="0 0 20 20"><path d="M3 5.500h8M3 10h5M3 14.500h5M10.500 13l2.500 2.500 4.500-5.500"/></symbol>
+	<symbol id="i-alur" viewBox="0 0 20 20"><circle cx="4" cy="10" r="2"/><circle cx="16" cy="4.500" r="2"/><circle cx="16" cy="15.500" r="2"/><path d="M6 10h2.500c2 0 1.500-5.500 5.500-5.500M8.500 10c2 0 1.500 5.500 5.500 5.500"/></symbol>
+	<symbol id="i-selesai" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.500"/><path d="m6.700 10.300 2.300 2.300 4.300-5"/></symbol>
+	<symbol id="i-keluar" viewBox="0 0 20 20"><path d="M8 3H5a1.500 1.500 0 0 0-1.500 1.500v11A1.500 1.500 0 0 0 5 17h3M8.500 10H17M13.500 6.500 17 10l-3.500 3.500"/></symbol>
+	<symbol id="i-kurang" viewBox="0 0 20 20"><path d="M4.500 10h11"/></symbol>
+	<symbol id="i-tambah" viewBox="0 0 20 20"><path d="M4.500 10h11M10 4.500v11"/></symbol>
+</svg>
+
+<template id="side">
+	<div class="side">
+		<p class="brand">OCR-VLM <span>System</span></p>
+		<nav class="nav" aria-label="Pekerjaan">
+			<a href="#dashboard"><svg class="icon" aria-hidden="true"><use href="#i-dashboard"/></svg>Dashboard</a>
+			<a href="#tinjau"><svg class="icon" aria-hidden="true"><use href="#i-tinjau"/></svg>Tinjau<span class="count todo num">18<span class="visually-hidden"> menunggu dicek</span></span></a>
+			<a href="#data"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data</a>
+			<a href="#unggah"><svg class="icon" aria-hidden="true"><use href="#i-unggah"/></svg>Unggah</a>
+		</nav>
+		<nav class="nav" aria-label="Sistem"><h2>Sistem</h2>
+			<a href="#proses"><svg class="icon" aria-hidden="true"><use href="#i-proses"/></svg>Proses</a>
+			<a href="#model"><svg class="icon" aria-hidden="true"><use href="#i-model"/></svg>Model</a>
+		</nav>
+		<nav class="nav" aria-label="Template"><h2>Hanya di template</h2><a href="#komponen">Komponen</a><a href="#masuk">Halaman masuk</a></nav>
+		<div class="who"><span class="initial" aria-hidden="true">A</span><p><strong>Admin</strong><span class="muted">Administrator</span></p><button class="btn logout"><svg class="icon" aria-hidden="true"><use href="#i-keluar"/></svg>Keluar</button></div>
+	</div>
+</template>
+
+<main class="login" hidden>
+	<div class="login-box">
+		<section class="login-story" aria-label="Tentang sistem ini">
+			<h2>Dari tulisan tangan menjadi data yang rapi</h2>
+			<p>Foto halamannya, biarkan sistem membaca, lalu cek yang diragukan saja.</p>
+			<svg viewBox="0 0 440 230" aria-hidden="true">
+				<path fill="#fff" d="M10 12h130l36 36v170H10z"/><path fill="#c9d8fb" d="M140 12v36h36z"/>
+				<g fill="none" stroke="#c9d3e8" stroke-width="1.500"><path d="M28 82h130M28 118h130M28 154h130M28 190h130"/></g>
+				<g fill="none" stroke="#1d3277" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M30 76c5-18 10-16 8-3s9-17 12-5 6 8 9-2 6-11 8 1 8 4 11-5 7-4 8 4 9 0 12-6"/><path d="M30 112c8-22 12-12 7-1s12-13 14-2 8 4 10-7 8-2 8 6 9-1 12-6 7 0 8 5 8-2 10-8 7 1 9 7 9-3 13-7"/><path d="M30 148c3-14 11-15 9-3s8-10 12-3 7 0 9-12 6 4 7 12 9-3 13-8"/><path d="M30 184c6-20 13-14 9-3s9-9 12-1 9-1 11-9 8 0 9 8 9-4 12-7 6 2 8 6"/></g>
+				<path fill="none" stroke="#fff" stroke-width="2.500" stroke-dasharray="5 6" stroke-linecap="round" d="M190 115h44"/><path fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" d="m229 107 8 8-8 8"/>
+				<g font-family="Plus Jakarta Sans, sans-serif"><rect x="252" y="12" width="178" height="60" rx="12" fill="#fff"/><rect x="252" y="85" width="178" height="60" rx="12" fill="#fff"/><rect x="252" y="158" width="178" height="60" rx="12" fill="#fff"/></g>
+				<g style="font-size:12px"><text class="small" x="268" y="36" style="text-anchor:start">Jam</text><text class="small" x="268" y="109" style="text-anchor:start">Catatan</text><text class="small" x="268" y="182" style="text-anchor:start">Kondisi</text></g>
+				<g style="font-size:16px"><text x="268" y="58" style="text-anchor:start;letter-spacing:0">08:15</text><text x="268" y="131" style="text-anchor:start;letter-spacing:0">Mesin lancar</text><text x="268" y="204" style="text-anchor:start;letter-spacing:0">Aman dipakai</text></g>
+				<g color="#2f9a60"><use href="#m-green" x="396" y="30" width="20" height="23"/><use href="#m-green" x="396" y="176" width="20" height="23"/></g><g color="#e39a2d"><use href="#m-yellow" x="396" y="103" width="20" height="23"/></g>
+			</svg>
+		</section>
+		<form>
+			<p class="brand">OCR-VLM <span>System</span></p>
+			<div><h1>Selamat datang</h1><p class="muted">Masuk dengan akun dari admin Anda.</p></div>
+			<p id="login-note" role="status" hidden></p>
+			<div class="field"><label for="user">Nama pengguna</label><input id="user" autocomplete="off" autocapitalize="none" maxlength="64" required aria-describedby="login-error"></div>
+			<div class="field"><label for="pass">Password</label><div class="password"><input id="pass" type="password" autocomplete="off" maxlength="256" required aria-describedby="login-error"><button type="button" class="link" id="show-pass" aria-label="Tampilkan atau sembunyikan password">Tampilkan</button></div></div>
+			<p class="error" id="login-error" role="alert"></p>
+			<button class="btn primary" id="enter">Masuk</button>
+			<p class="muted">Lupa password? Minta admin menggantinya.</p>
+		</form>
+	</div>
+	<div style="width:100%;max-width:1040px;margin:14px auto 0"><p class="notice" style="margin-bottom:10px">Template: isi apa saja, jangan password asli. Tidak ada yang dikirim.</p>
+		<div class="seg" id="login-states" role="group" aria-label="Lihat keadaan"><button data-state="plain" aria-pressed="true">Biasa</button><button data-state="wrong" aria-pressed="false">Salah</button><button data-state="expired" aria-pressed="false">Sesi habis</button><button data-state="out" aria-pressed="false">Sudah keluar</button></div></div>
+</main>
+<div class="tip" id="tip" hidden></div>
+<div class="shell">
+	<div class="topbar"><p class="brand">OCR-VLM <span>System</span></p></div>
+	<nav class="tabs" aria-label="Menu utama">
+		<a href="#dashboard"><svg class="icon" aria-hidden="true"><use href="#i-dashboard"/></svg>Dashboard</a>
+		<a href="#tinjau"><svg class="icon" aria-hidden="true"><use href="#i-tinjau"/></svg>Tinjau<span class="count todo num">18<span class="visually-hidden"> menunggu dicek</span></span></a>
+		<a href="#data"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data</a>
+		<a href="#unggah"><svg class="icon" aria-hidden="true"><use href="#i-unggah"/></svg>Unggah</a>
+		<button id="open-menu"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>Menu</button>
+	</nav>
+	<main>
+		<p class="notice sample">Template desain. Semua angka, tanggal, dan halaman di sini contoh, bukan data asli.</p>
+
+		<section data-view="dashboard">
+			<div class="page-head">
+				<div><h1><span id="hello">Selamat datang</span>, Admin</h1><p>Ini kabar halaman tulisan tangan Anda dalam 7 hari terakhir.</p></div>
+				<div class="actions">
+					<div class="bell">
+						<button class="btn square" id="bell" aria-expanded="false" aria-controls="panel" aria-label="Pemberitahuan, 2"><svg class="icon" aria-hidden="true"><use href="#i-lonceng"/></svg><span class="count num" aria-hidden="true">2</span></button>
+						<div class="panel" id="panel" hidden>
+							<h2>Pemberitahuan</h2>
+							<ul>
+								<li><svg class="mark yellow" aria-hidden="true"><use href="#m-yellow"/></svg><span>3 halaman baru perlu dicek<br><span class="muted">2 Logbook Operasional, 1 Notulensi Rapat</span></span></li>
+								<li><svg class="mark red" aria-hidden="true"><use href="#m-red"/></svg><span>Server model OCR tidak menjawab<br><span class="muted">Halaman menunggu dan dicoba lagi otomatis</span></span></li>
+							</ul>
+							<label class="check"><input type="checkbox"> Tampilkan juga lewat notifikasi browser</label>
+						</div>
+					</div>
+					<a class="btn" href="#unggah">Unggah foto</a>
+				</div>
+			</div>
+
+			<div class="board"><div class="grid">
+				<section class="card kpi focus">
+					<h2><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-tinjau"/></svg></span>Menunggu dicek</h2>
+					<p class="big num" id="todo-big">18</p>
+					<p>4 di antaranya melanggar aturan isian</p>
+					<a class="btn" href="#tinjau">Mulai mengecek</a>
+				</section>
+				<section class="card kpi half">
+					<h2><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-lembar"/></svg></span>Dokumen diproses</h2>
+					<p class="big num">140</p>
+					<div><div class="spark" id="spark" aria-hidden="true"></div><p class="muted"><span class="up">Naik 15,7%</span> dari 121 pada 7 hari sebelumnya</p></div>
+				</section>
+				<section class="card kpi half quality">
+					<h2><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-cocok"/></svg></span>Akurasi ekstraksi</h2>
+					<p class="big num">94,4%</p>
+					<div><div class="meter" aria-hidden="true" data-tip="fields"><i class="fill-quality" style="flex:389"></i><i class="fill-rest" style="flex:23"></i></div><p class="muted">389 dari 412 isian tidak perlu diubah pengecek</p></div>
+				</section>
+				<section class="card kpi done">
+					<h2><span class="badge"><svg class="icon" aria-hidden="true"><use href="#i-alur"/></svg></span>Status alur kerja</h2>
+					<p class="big num">77%</p>
+					<div><div class="meter" aria-hidden="true"><i class="fill-green" data-tip="flow:done" style="flex:120"></i><i class="fill-run" data-tip="flow:going" style="flex:31"></i><i class="fill-red" data-tip="flow:stuck" style="flex:5"></i></div>
+					<p class="muted num">120 selesai, 31 berjalan, 5 terkendala</p></div>
+				</section>
+
+				<section class="card chart w5" aria-labelledby="t-hari">
+					<div class="card-head"><h2 id="t-hari">Halaman dibaca per hari</h2><p class="key">
+						<span data-tip="gate:green" data-gate="green"><svg class="mark green" aria-hidden="true"><use href="#m-green"/></svg>Hijau</span><span data-tip="gate:yellow" data-gate="yellow"><svg class="mark yellow" aria-hidden="true"><use href="#m-yellow"/></svg>Kuning</span><span data-tip="gate:red" data-gate="red"><svg class="mark red" aria-hidden="true"><use href="#m-red"/></svg>Merah</span></p></div>
+					<ul class="bars num" id="bars"></ul>
+				</section>
+				<section class="card side-by-side w4" aria-labelledby="t-hasil">
+					<div class="card-head"><h2 id="t-hasil">Hasil baca</h2></div>
+					<div class="donut">
+						<svg viewBox="0 0 120 120" role="img" aria-label="140 halaman: 91 hijau, 36 kuning, 13 merah">
+							<g transform="rotate(-90 60 60)">
+								<circle data-tip="gate:green" data-gate="green" class="fill-green" cx="60" cy="60" r="50" pathLength="140" stroke-dasharray="90 50"/>
+								<circle data-tip="gate:yellow" data-gate="yellow" class="fill-yellow" cx="60" cy="60" r="50" pathLength="140" stroke-dasharray="35 105" stroke-dashoffset="-91"/>
+								<circle data-tip="gate:red" data-gate="red" class="fill-red" cx="60" cy="60" r="50" pathLength="140" stroke-dasharray="12 128" stroke-dashoffset="-127"/>
+							</g>
+							<text x="60" y="63" font-size="25">140</text><text class="small" x="60" y="77" font-size="10.500">halaman</text>
+						</svg>
+						<ul class="links legend-links num">
+							<li><a href="#data" data-filter="green" data-tip="gate:green" data-gate="green"><svg class="mark green" aria-hidden="true"><use href="#m-green"/></svg><span>Hijau<span class="muted">Selesai tanpa dicek</span></span><span><b>91</b><span class="muted">65%</span></span></a></li>
+							<li><a href="#data" data-filter="yellow" data-tip="gate:yellow" data-gate="yellow"><svg class="mark yellow" aria-hidden="true"><use href="#m-yellow"/></svg><span>Kuning<span class="muted">Ada isian diragukan</span></span><span><b>36</b><span class="muted">26%</span></span></a></li>
+							<li><a href="#data" data-filter="red" data-tip="gate:red" data-gate="red"><svg class="mark red" aria-hidden="true"><use href="#m-red"/></svg><span>Merah<span class="muted">Melanggar aturan</span></span><span><b>13</b><span class="muted">9%</span></span></a></li>
+						</ul>
+					</div>
+				</section>
+				<section class="card side-by-side w3 gauge" aria-labelledby="t-yakin">
+					<div class="card-head"><h2 id="t-yakin">Keyakinan OCR</h2></div>
+					<svg viewBox="0 0 200 118" role="img" aria-label="Rata-rata keyakinan 91 persen, batas ragu 70 persen">
+						<path class="track" d="M20 104a80 80 0 0 1 160 0"/>
+						<path data-tip="sure:value" class="value" d="M20 104a80 80 0 0 1 160 0" pathLength="100" stroke-dasharray="91 200"/>
+						<path data-tip="sure:limit" class="limit" d="M140 49 154.100 29.600"/>
+						<text x="100" y="92" font-size="34">91%</text><text class="small" x="100" y="111" font-size="12">rata-rata per kata</text>
+					</svg>
+					<dl class="rows num">
+						<div data-tip="sure:limit"><dt>Batas ragu (garis hitam)</dt><dd>70%</dd></div>
+						<div><dt>Halaman dengan kata ragu</dt><dd>22</dd></div>
+					</dl>
+				</section>
+
+				<section class="card w5" aria-labelledby="t-alur">
+					<div class="card-head"><h2 id="t-alur">Alur persetujuan</h2></div>
+					<ol class="path num">
+						<li><span class="step"><svg class="icon" aria-hidden="true"><use href="#i-lembar"/></svg></span><b>13</b>Antre dan dibaca</li>
+						<li class="now"><span class="step"><svg class="icon" aria-hidden="true"><use href="#i-tinjau"/></svg></span><b>18</b>Menunggu dicek</li>
+						<li><span class="step"><svg class="icon" aria-hidden="true"><use href="#i-cocok"/></svg></span><b>32</b>Disetujui</li>
+						<li class="end"><span class="step"><svg class="icon" aria-hidden="true"><use href="#i-selesai"/></svg></span><b>120</b>Selesai</li>
+					</ol>
+					<p class="muted" style="margin-top:18px">Dari 120 yang selesai, 88 lolos otomatis dan 32 disetujui pengecek.</p>
+				</section>
+				<section class="card side-by-side w4" aria-labelledby="t-baru">
+					<div class="card-head"><h2 id="t-baru">Baru masuk</h2><a href="#data">Lihat semua</a></div>
+					<ul class="links" id="recent"></ul>
+				</section>
+				<section class="card side-by-side w3" aria-labelledby="t-alert">
+					<div class="card-head"><h2 id="t-alert">Perlu perhatian</h2></div>
+					<ul class="links">
+						<li><a href="#data"><svg class="mark yellow" aria-hidden="true"><use href="#m-yellow"/></svg><span>Isian diragukan<span class="muted">Cocokkan dengan foto</span></span><b class="num">11</b></a></li>
+						<li><a href="#data"><svg class="mark red" aria-hidden="true"><use href="#m-red"/></svg><span>Melanggar aturan<span class="muted">Periksa isiannya</span></span><b class="num">4</b></a></li>
+						<li><a href="#data"><svg class="mark red" aria-hidden="true"><use href="#m-red"/></svg><span>Gagal dibaca<span class="muted">Sudah dicoba 3 kali</span></span><b class="num">3</b></a></li>
+						<li><a href="#data"><svg class="mark wait" aria-hidden="true"><use href="#m-wait"/></svg><span>Foto ulang<span class="muted">Foto tidak terbaca</span></span><b class="num">2</b></a></li>
+					</ul>
+				</section>
+
+				<section class="card status" aria-labelledby="t-sehat">
+					<h2 id="t-sehat">Kondisi sistem</h2>
+					<dl><div><dt>Model OCR</dt><dd class="error">Tidak menjawab</dd></div><div><dt>Model VLM</dt><dd>Berjalan</dd></div><div><dt>Worker</dt><dd>1 berjalan</dd></div><div><dt>Penyimpanan</dt><dd class="num">Sisa 412 GB</dd></div><div><dt>Jam server</dt><dd>Tersinkron</dd></div></dl>
+					<a href="#proses">Buka Proses</a>
+				</section>
+			</div></div>
+		</section>
+
+		<section data-view="data" hidden>
+			<div class="page-head"><div><h1>Data</h1><p id="found" role="status"></p></div></div>
+			<div class="card">
+				<div class="filters sample">
+					<div class="field"><label for="f-buku">Jenis buku</label><select id="f-buku"><option value="">Semua</option><option>Logbook Operasional</option><option>Catatan Kesehatan</option><option>Notulensi Rapat</option></select></div>
+					<div class="field"><label for="f-hasil">Hasil</label><select id="f-hasil"><option value="">Semua</option><option value="green">Hijau</option><option value="yellow">Kuning</option><option value="red">Merah</option></select></div>
+				</div>
+				<div class="scroll" id="rows-box"><table class="stack-table" role="table"><thead role="rowgroup"><tr role="row"><th>Hasil</th><th>Jenis buku</th><th>Perlu dicek</th><th>Masuk</th></tr></thead><tbody id="rows"></tbody></table></div>
+				<div class="empty" id="none" hidden><p>Tidak ada halaman yang sesuai saringan.</p><button class="btn" id="clear">Hapus saringan</button></div>
+				<div class="pager" id="pager"><p class="muted num" id="where"></p><div><button class="btn" id="prev">Sebelumnya</button><button class="btn" id="next">Berikutnya</button></div></div>
+			</div>
+		</section>
+
+		<section data-view="komponen" hidden>
+			<div class="page-head"><div><h1>Warna dan komponen</h1><p>Nilainya dibaca langsung dari src/theme.css.</p></div></div>
+			<div class="card"><h2>Warna</h2><p class="muted sample">Angka di bawah nama adalah kontras terhadap latar yang dipakainya. Teks butuh minimal 4,5; bentuk dan garis isian minimal 3.</p><div class="swatches" id="swatches"></div></div>
+			<div class="card type"><h2 class="sample">Huruf</h2>
+				<p style="font-size:3.500rem;font-weight:700;line-height:1.100" class="num">18 <span class="muted">Angka utama, 44 sampai 60 px, satu per layar</span></p>
+				<p style="font-size:1.750rem;font-weight:700" class="num">246 <span class="muted">Angka pendamping, 30 sampai 42 px</span></p>
+				<p style="font-size:1.625rem;font-weight:700">Judul layar <span class="muted">24 sampai 34 px</span></p>
+				<p style="font-size:1.0625rem;font-weight:700">Judul bagian <span class="muted">17 px</span></p>
+				<p>Teks isi dan tabel <span class="muted">16 px</span></p>
+				<p class="muted">Keterangan, 14,4 px</p>
+			</div>
+			<div class="card"><h2 class="sample">Jarak dan sudut</h2>
+				<div class="space sample num"><span>4 px</span><i style="width:4px"></i><span>8 px</span><i style="width:8px"></i><span>12 px</span><i style="width:12px"></i><span>20 px</span><i style="width:20px"></i><span>28 px</span><i style="width:28px"></i></div>
+				<div class="inline"><span class="shape" style="border-radius:var(--r-card)">Kartu<br>20 px</span><span class="shape" style="border-radius:var(--r-control)">Tombol, isian<br>12 px</span><span class="shape" style="border-radius:var(--r-small)">Angka kecil<br>8 px</span></div>
+			</div>
+			<div class="card"><h2>Tanda halaman</h2><p class="muted sample">Selembar kertas dengan tanda di dalamnya, supaya hasil tetap terbaca tanpa warna.</p>
+				<div class="inline" id="marks"></div></div>
+			<div class="card"><h2 class="sample">Tombol</h2><div class="inline"><button class="btn primary" id="show-toast">Tampilkan pesan</button><button class="btn" id="hide-toast">Tutup pesan</button><button class="btn primary" disabled>Menyimpan...</button><button class="btn" disabled>Nonaktif</button><a href="#dashboard">Tautan ke Dashboard</a></div></div>
+			<div class="card"><h2 class="sample">Isian</h2><div class="filters">
+				<div class="field"><label for="x1">Sisi terpanjang gambar (piksel)</label><input id="x1" type="number" value="1600" aria-describedby="x1h"><small id="x1h">512 sampai 4096</small></div>
+				<div class="field"><label for="x2">ID halaman</label><input id="x2" aria-invalid="true" aria-describedby="x2h" value="abc"><small id="x2h" class="error">Tempel ID halaman lengkap.</small></div>
+				<div class="field"><label for="x3">Model VLM</label><select id="x3" disabled><option>Server tidak menjawab</option></select></div>
+			</div></div>
+			<div class="card"><h2 class="sample">Pemberitahuan</h2><div style="display:grid;gap:10px"><p class="notice good">Versi 3 disimpan dan dipakai mulai halaman berikutnya.</p><p class="notice">Sambungan ke server terputus dan sedang dicoba lagi.</p><p class="notice bad">Ada masalah: tidak ada worker yang berjalan.</p></div></div>
+			<div style="display:grid;gap:var(--gap);margin-top:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))">
+				<div class="card" style="margin:0"><h2>Kosong</h2><div class="empty"><p>Belum ada halaman. Foto dari petugas atau menu Unggah tampil di sini.</p><a class="btn" href="#unggah">Unggah foto</a></div></div>
+				<div class="card" style="margin:0"><h2>Sedang memuat</h2><p class="muted">Memuat daftar halaman...</p><div class="wait-line"></div><div class="wait-line" style="width:80%"></div><div class="wait-line" style="width:62%"></div></div>
+				<div class="card" style="margin:0"><h2>Gagal</h2><div class="empty"><p class="error" id="fail">Server tidak bisa dihubungi. Periksa jaringan, lalu coba lagi.</p><button class="btn" id="retry">Coba lagi</button></div></div>
+			</div>
+		</section>
+
+		<section data-view="tinjau" hidden>
+			<div class="page-head"><div><h1>Tinjau</h1><p id="q-count" role="status"></p></div></div>
+			<div class="board"><div class="review">
+				<section class="card queue" aria-label="Antrean">
+					<div class="seg" id="q-tabs" role="group" aria-label="Pilih antrean"><button data-queue="todo" aria-pressed="true">Belum</button><button data-queue="done" aria-pressed="false">Sudah</button></div>
+					<div class="field"><label for="q-hasil">Hasil</label><select id="q-hasil"><option value="">Semua</option><option value="red">Merah</option><option value="yellow">Kuning</option><option value="green">Sampel hijau</option></select></div>
+					<ul class="links" id="queue" style="margin:0 -8px"></ul>
+					<p class="muted" id="q-none" hidden></p>
+				</section>
+				<section class="card photo" id="sheet" aria-label="Foto halaman">
+					<div class="photo-tools">
+						<button class="btn square" id="z-out" aria-label="Perkecil foto"><svg class="icon" aria-hidden="true"><use href="#i-kurang"/></svg></button>
+						<button class="btn square" id="z-in" aria-label="Perbesar foto"><svg class="icon" aria-hidden="true"><use href="#i-tambah"/></svg></button>
+						<button class="btn" id="z-fit">Pas layar</button><button class="btn" id="z-turn">Putar</button>
+					</div>
+					<div class="stage" id="stage" tabindex="0" role="group" aria-label="Foto, bisa digulir"></div>
+				</section>
+				<section class="card" id="check" aria-label="Isian">
+					<button class="link back" id="back">Kembali ke antrean</button>
+					<h2>Logbook Operasional</h2><p id="p-tag" style="margin:6px 0 2px"></p><p class="muted" id="p-meta" style="margin-bottom:16px"></p>
+					<div class="fields" id="p-fields"></div>
+					<div class="decide" style="margin-top:18px">
+						<div id="d-warn" class="notice bad" role="alert" hidden><p>Masih ada isian yang melanggar aturan. Perbaiki, atau setujui bila di kertas memang begitu.</p><button class="btn" id="force" style="margin-top:8px">Sudah sesuai foto, setujui</button></div>
+						<div class="actions-row" id="d-buttons"><button class="btn primary" id="approve" aria-keyshortcuts="Control+Enter">Setujui</button><button class="btn" id="rephoto">Minta foto ulang</button><button class="link" id="skip">Lewati</button></div>
+						<div id="d-photo" hidden><div class="field"><label for="reason">Alasan foto ulang, dikirim ke petugas</label><textarea id="reason" rows="2" aria-describedby="d-error"></textarea></div><p class="error" id="d-error" role="alert"></p><div class="actions-row" style="margin-top:8px"><button class="btn primary" id="send-photo">Kirim permintaan</button><button class="btn" id="cancel-photo">Batal</button></div></div>
+					</div>
+				</section>
+			</div></div>
+		</section>
+
+		<section data-view="unggah" hidden>
+			<div class="page-head"><div><h1>Unggah foto</h1><p>Foto langsung dikirim dan masuk antrean baca.</p></div></div>
+			<div class="board"><div class="grid">
+				<section class="card w8" aria-label="Kirim foto">
+					<div class="field" style="max-width:360px;margin-bottom:16px"><label for="u-buku">Jenis buku</label><select id="u-buku" aria-describedby="u-error"><option value="">Pilih jenis buku</option><option>Logbook Operasional</option><option>Catatan Kesehatan</option><option>Notulensi Rapat</option></select><small class="error" id="u-error" role="alert"></small></div>
+					<div class="drop" id="drop" role="group" aria-label="Tempat menaruh foto"><svg class="icon" aria-hidden="true"><use href="#i-unggah"/></svg><strong>Seret foto ke sini</strong><button class="btn primary" id="pick">Pilih foto</button><p class="muted">JPEG, PNG, HEIC, atau WebP, maksimal 25 MB</p><input type="file" id="u-file" multiple hidden accept="image/jpeg,image/png,image/heic,image/heif,image/webp" aria-label="Foto"></div>
+					<p class="muted" style="margin-top:10px">Di template ini foto yang dipilih hanya ditampilkan namanya, tidak dikirim.</p>
+				</section>
+				<section class="card w4" aria-labelledby="t-tips"><h2 id="t-tips">Supaya mudah dibaca</h2>
+					<ul class="history" style="margin-top:14px"><li><strong>Satu halaman per foto</strong><span class="muted">Dua halaman sekaligus membuat tulisannya kecil.</span></li><li><strong>Tegak lurus dari atas</strong><span class="muted">Seluruh tepi kertas terlihat.</span></li><li><strong>Terang, tanpa bayangan</strong><span class="muted">Bayangan tangan menutupi tulisan.</span></li></ul></section>
+				<section class="card" aria-labelledby="t-files"><div class="card-head"><h2 id="t-files">Foto dari tab ini</h2><p class="muted num" id="sent" role="status"></p></div><ul class="files" id="files"></ul></section>
+			</div></div>
+		</section>
+
+		<section data-view="proses" hidden>
+			<div class="page-head"><div><h1>Proses</h1><p>Yang sedang dikerjakan sistem, dan apa yang bermasalah.</p></div></div>
+			<div class="board"><div class="grid">
+				<section class="card" aria-labelledby="t-parts"><h2 id="t-parts">Kondisi sistem</h2><p class="notice bad" style="margin:14px 0 6px">Server model OCR tidak menjawab. Halaman tetap diterima dan dicoba lagi otomatis.</p>
+					<dl class="parts">
+						<div class="bad"><dt>Server model OCR</dt><dd><strong>Tidak menjawab</strong><span class="muted">http://127.0.0.1:8001/v1</span></dd></div>
+						<div><dt>Server model VLM</dt><dd><strong>Berjalan</strong><span class="muted">http://127.0.0.1:8000/v1</span></dd></div>
+						<div><dt>Worker</dt><dd><strong>1 berjalan</strong><span class="muted">1 halaman sekaligus</span></dd></div>
+						<div><dt>Antrean</dt><dd><strong>Berjalan</strong><span class="muted">12 halaman menunggu</span></dd></div>
+						<div><dt>Database</dt><dd><strong>Berjalan</strong></dd></div>
+						<div><dt>Penyimpanan foto</dt><dd><strong>Cukup</strong><span class="muted">412 GB kosong (78%)</span></dd></div>
+						<div><dt>Jam server</dt><dd><strong>Tersinkron</strong></dd></div>
+					</dl></section>
+				<section class="card w6" aria-labelledby="t-run"><div class="card-head"><h2 id="t-run">Sedang dibaca</h2><p class="muted num">sudah 14 detik</p></div>
+					<p style="margin-bottom:14px">Logbook Operasional <span class="muted num">3f1c9a20</span></p>
+					<ol class="track"><li class="past">Diterima</li><li class="past">OCR</li><li class="here" aria-current="step">Isi skema</li><li>Cek aturan</li><li>Selesai</li></ol>
+					<p class="muted" style="margin-top:16px">12 halaman berikutnya menunggu giliran, kira-kira 5 menit lagi.</p></section>
+				<section class="card w6" aria-labelledby="t-lama"><div class="card-head"><h2 id="t-lama">Lama tiap tahap</h2><p class="muted">rata-rata 7 hari</p></div>
+					<div class="durations num">
+						<button data-tip="stage:wait"><span>Menunggu</span><i style="width:100%;background:var(--wait-fill)"></i><b>41 detik</b></button>
+						<button data-tip="stage:ocr"><span>OCR</span><i style="width:22.4%"></i><b>9,2 detik</b></button>
+						<button data-tip="stage:map"><span>Isi skema</span><i style="width:35.6%"></i><b>14,6 detik</b></button>
+						<button data-tip="stage:check"><span>Cek aturan</span><i style="width:0"></i><b>&lt; 0,1 detik</b></button>
+					</div></section>
+				<section class="card" aria-labelledby="t-log"><h2 id="t-log" style="margin-bottom:14px">Log</h2>
+					<div class="filters sample" style="max-width:520px"><div class="field"><label for="l-level">Tingkat</label><select id="l-level"><option value="">Semua</option><option value="problem">Peringatan dan error</option><option value="error">Hanya error</option></select></div><div class="field"><label for="l-stage">Tahap</label><select id="l-stage"><option value="">Semua</option></select></div></div>
+					<div class="scroll" id="log-box"><table class="stack-table" role="table"><thead role="rowgroup"><tr role="row"><th>Waktu</th><th>Tahap dan halaman</th><th>Keterangan</th><th>Lama</th></tr></thead><tbody id="log"></tbody></table></div>
+					<div class="empty" id="log-none" hidden><p>Tidak ada kejadian yang sesuai saringan.</p><button class="btn" id="log-clear">Hapus saringan</button></div></section>
+			</div></div>
+		</section>
+
+		<section data-view="model" hidden>
+			<div class="page-head"><div><h1>Model</h1><p id="m-now" role="status"></p></div></div>
+			<div class="board"><div class="grid">
+				<form class="card w8" id="model-form">
+					<fieldset class="choice"><legend>Cara membaca halaman</legend>
+						<label><input type="radio" name="pola" value="1"><strong>Pola 1: sekali baca</strong><span class="muted">Model VLM membaca foto dan langsung mengisi data.</span><ol class="steps"><li>Foto</li><li>Model VLM</li><li>Data</li></ol></label>
+						<label><input type="radio" name="pola" value="2" checked><strong>Pola 2: OCR dulu</strong><span class="muted">Ada keyakinan per kata, jadi isian yang ragu bisa ditandai.</span><ol class="steps"><li>Foto</li><li>Model OCR</li><li>Model VLM</li><li>Data</li></ol></label>
+					</fieldset>
+					<fieldset class="group"><legend>Model VLM</legend>
+						<div class="field"><label for="vlm">Model</label><select id="vlm" name="vlm" aria-describedby="vlm-was"><option>Qwen3-VL-4B-Instruct-4bit</option><option>Qwen3-VL-8B-Instruct-4bit</option></select><small class="before" id="vlm-was"></small></div>
+						<div class="field"><label for="vside">Sisi terpanjang gambar (piksel)</label><input id="vside" name="vside" type="number" min="512" max="4096" required value="1600" aria-describedby="vside-was"><small class="before" id="vside-was"></small></div>
+					</fieldset>
+					<fieldset class="group"><legend>Model OCR</legend>
+						<p class="muted" id="ocr-note" style="grid-column:1/-1" hidden>Hanya dipakai di Pola 2. Nilainya tetap disimpan.</p>
+						<div class="field"><label for="ocr">Model</label><select id="ocr" name="ocr" aria-describedby="ocr-was"><option>GLM-OCR-8bit</option></select><small class="before" id="ocr-was"></small></div>
+						<div class="field"><label for="oside">Sisi terpanjang gambar (piksel)</label><input id="oside" name="oside" type="number" min="512" max="4096" required value="1280" aria-describedby="oside-was"><small class="before" id="oside-was"></small></div>
+						<div class="field"><label for="conf">Batas keyakinan kata</label><input id="conf" name="conf" type="number" min="0" max="1" step="0.01" required value="0.7" aria-describedby="conf-help conf-was"><small id="conf-help">0 sampai 1. Kata di bawah batas ini membuat isiannya kuning.</small><small class="before" id="conf-was"></small></div>
+					</fieldset>
+					<div id="m-change" class="fields" style="margin-top:22px" hidden>
+						<fieldset><legend>Uji dulu pada satu foto</legend>
+							<div class="field wide"><label for="m-page">Halaman yang sudah dicek</label><select id="m-page"><option>Logbook Operasional, 28 Des 2026 09.12</option><option>Logbook Operasional, 27 Des 2026 08.05</option></select></div>
+							<div class="wide"><button type="button" class="btn" id="m-test">Uji pengaturan ini</button></div>
+							<div class="wide" id="m-result" role="status" hidden><p class="notice good"><strong>18 dari 19 isian sama dengan yang sudah dicek.</strong> Dengan pengaturan sekarang: 17 dari 19. (contoh)</p>
+								<table style="margin-top:10px"><thead><tr><th>Isian yang berbeda</th><th>Hasil uji</th><th>Sudah dicek</th></tr></thead><tbody><tr><td>Baris 1, tindak lanjut</td><td>Cek kapas</td><td>Cek kipas</td></tr></tbody></table></div>
+						</fieldset>
+						<div><p id="m-count" style="margin-bottom:10px"></p><div class="actions-row"><button class="btn primary">Simpan dan pakai</button><button type="button" class="btn" id="m-cancel">Batalkan perubahan</button></div></div>
+					</div>
+				</form>
+				<section class="card w4" aria-labelledby="t-hist"><h2 id="t-hist" style="margin-bottom:14px">Riwayat</h2><ol class="history" id="m-history"></ol></section>
+				<section class="card w6" aria-labelledby="t-book"><h2 id="t-book" style="margin-bottom:8px">Per jenis buku</h2><dl class="list"><div><dt>Logbook Operasional</dt><dd>Ikut pengaturan di atas</dd></div><div><dt>Catatan Kesehatan</dt><dd>Ikut, dibaca dua kali</dd></div><div><dt>Notulensi Rapat</dt><dd>Pola 1, dari skemanya</dd></div></dl></section>
+				<section class="card w6" aria-labelledby="t-fix"><h2 id="t-fix" style="margin-bottom:8px">Hanya bisa diubah di server</h2><dl class="list num"><div><dt>Halaman dibaca sekaligus</dt><dd>1</dd></div><div><dt>Batas waktu satu halaman</dt><dd>900 detik</dd></div><div><dt>Panjang jawaban maksimal</dt><dd>4.096 token</dd></div></dl><p class="muted" style="margin-top:8px">Diatur di <code>/etc/ocr/ocr.env</code>.</p></section>
+			</div></div>
+		</section>
+	</main>
+</div>
+<dialog class="drawer" id="drawer" aria-label="Menu"><form method="dialog" style="display:contents"><button class="btn square bare" style="position:absolute;right:8px;top:12px" aria-label="Tutup menu"><svg class="icon" aria-hidden="true"><use href="#i-tutup"/></svg></button></form></dialog>
+<div id="toast-place" role="status"></div>
+
+<script src="template.js"></script>
+</body>
+</html>

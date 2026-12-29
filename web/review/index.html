@@ -24,8 +24,9 @@
   <div id="app" class="app" hidden>
     <header class="bar">
       <h1>Review hasil OCR</h1>
-      <p class="who"><span id="who"></span> <button id="logout" class="link" type="button">Keluar</button></p>
+      <p class="who"><a href="/admin/">Dashboard</a> <span id="who"></span> <button id="logout" class="link" type="button">Keluar</button></p>
     </header>
+    <p id="clock-warn" class="clock-warn" role="status" hidden></p>
 
     <aside class="queue" aria-label="Antrean halaman">
       <div class="tabs" role="tablist">
@@ -70,6 +71,10 @@
           <p id="page-state" class="state"></p>
         </header>
         <form id="form" class="form" autocomplete="off"></form>
+        <details id="ocr" class="history" hidden>
+          <summary>Teks hasil OCR (tahap 1 Pola 2)</summary>
+          <pre id="ocr-text" class="ocr-text"></pre>
+        </details>
         <details id="history" class="history">
           <summary>Riwayat halaman ini</summary>
           <ol id="history-list"></ol>

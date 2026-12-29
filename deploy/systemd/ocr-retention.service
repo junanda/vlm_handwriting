@@ -1,4 +1,4 @@
-# Deletes photos that are no longer needed (app/retention.py). Started by ocr-retention.timer.
+# Deletes photos that are no longer needed (app/services/retention.py). Started by ocr-retention.timer.
 [Unit]
 Description=OCR tulisan tangan - hapus foto sesuai retensi
 After=network-online.target postgresql.service
@@ -8,4 +8,4 @@ Type=oneshot
 User=ocr
 WorkingDirectory=/opt/ocr
 EnvironmentFile=/etc/ocr/ocr.env
-ExecStart=/opt/ocr/.venv/bin/python -m app.retention
+ExecStart=/opt/ocr/.venv/bin/python -m app.entrypoints.retention_cli

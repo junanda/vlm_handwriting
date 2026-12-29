@@ -7,6 +7,7 @@ only these variables change between environments.
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,6 +32,26 @@ class Settings:
     vlm_json_schema: bool = field(default_factory=lambda: _bool("VLM_JSON_SCHEMA", "1"))
     vlm_logprobs: bool = field(default_factory=lambda: _bool("VLM_LOGPROBS", "1"))
     img_max_side: int = field(default_factory=lambda: int(os.getenv("IMG_MAX_SIDE", "1600")))
+    # "pola1": one VLM call, image -> schema. "pola2": an OCR model reads the page, VLM_MODEL maps the
+    # text to the schema. A profile can choose with "pipeline".
+    pipeline_mode: str = field(default_factory=lambda: os.getenv("PIPELINE_MODE", "pola1"))
+    # Pola 2 OCR stage. A separate server in production (two vLLM processes); the same mlx-vlm server on a Mac.
+    ocr_base_url: str = field(default_factory=lambda: os.getenv("OCR_BASE_URL") or os.getenv("VLM_BASE_URL", "http://127.0.0.1:8000/v1"))
+    ocr_model: str = field(default_factory=lambda: os.getenv("OCR_MODEL", "mlx-community/GLM-OCR-8bit"))
+    ocr_max_side: int = field(default_factory=lambda: int(os.getenv("OCR_MAX_SIDE", "1280")))
+    ocr_prompt: str = field(default_factory=lambda: os.getenv("OCR_PROMPT", "Text Recognition:"))
+    # OCR words below this confidence mark the fields that contain them as doubtful (Fase 0: 0.7).
+    ocr_word_conf: float = field(default_factory=lambda: float(os.getenv("OCR_WORD_CONF", "0.7")))
+    # Place of each field on the photo, asked in one more VLM call: right after a yellow or red
+    # page, and for all other pages when the queue is empty.
+    # The VLM must be able to answer with coordinates (Qwen3-VL can).
+    locate_fields: bool = field(default_factory=lambda: _bool("LOCATE_FIELDS", "1"))
+    # About 40 tokens per piece of writing. Also what ends a repetition loop.
+    locate_max_tokens: int = field(default_factory=lambda: int(os.getenv("LOCATE_MAX_TOKENS", "4096")))
+    locate_timeout_s: float = field(default_factory=lambda: float(os.getenv("LOCATE_TIMEOUT_S", "180")))
+    # More servers an admin may choose in the dashboard, comma separated. The two above are always on the list.
+    model_servers: tuple[str, ...] = field(default_factory=lambda: tuple(
+        u.strip() for u in os.getenv("MODEL_SERVERS", "").split(",") if u.strip()))
     schemas_dir: Path = field(default_factory=lambda: Path(os.getenv("SCHEMAS_DIR", ROOT / "schemas")))
 
     # Upload, queue and worker (brief D.4a). Defaults match docker-compose.yml for development.
@@ -62,12 +83,43 @@ class Settings:
     # without review. "off" keeps photos. A profile can set its own "photo_retention_days".
     photo_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("PHOTO_RETENTION_DAYS", "30")))
 
+    # Processing events (the dashboard's log) are deleted after this many days. "off" keeps them.
+    events_retention_days: float | None = field(default_factory=lambda: _days(os.getenv("EVENTS_RETENTION_DAYS", "90")))
+
+    # Server clock (app/adapters/clock.py). Offsets past this count as not synchronised; the worker checks this often.
+    clock_max_offset_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_MAX_OFFSET_S", "1.0")))
+    clock_check_s: float = field(default_factory=lambda: float(os.getenv("CLOCK_CHECK_S", "600")))
+
     # Review UI (web/review). A session cookie lasts this long.
     review_session_h: float = field(default_factory=lambda: float(os.getenv("REVIEW_SESSION_H", "12")))
     # Share of green pages also put in the review queue as a spot check (brief: 5%).
     review_sample_pct: float = field(default_factory=lambda: float(os.getenv("REVIEW_SAMPLE_PCT", "5")))
     # "auto": Secure cookie when the request came over HTTPS (X-Forwarded-Proto from the proxy counts).
     cookie_secure: str = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "auto"))
+
+
+# Settings the dashboard may show. Everything else (tokens, passwords, DSNs) stays on the server.
+MODEL_SETTINGS = {
+    "pipeline_mode": "PIPELINE_MODE", "vlm_base_url": "VLM_BASE_URL", "vlm_model": "VLM_MODEL",
+    "vlm_max_tokens": "VLM_MAX_TOKENS", "vlm_timeout_s": "VLM_TIMEOUT_S", "img_max_side": "IMG_MAX_SIDE",
+    "ocr_base_url": "OCR_BASE_URL", "ocr_model": "OCR_MODEL", "ocr_max_side": "OCR_MAX_SIDE",
+    "ocr_word_conf": "OCR_WORD_CONF", "worker_max_jobs": "WORKER_MAX_JOBS", "page_timeout_s": "PAGE_TIMEOUT_S",
+}
+
+
+def safe_url(url: str) -> str:
+    """Without a user name, password or query string."""
+    u = urlsplit(url)
+    return f"{u.scheme}://{u.netloc.rpartition('@')[2]}{u.path.rstrip('/')}"
+
+
+def model_settings(s: Settings) -> dict[str, dict]:
+    out = {}
+    for name, env in MODEL_SETTINGS.items():
+        value = getattr(s, name)
+        out[name] = {"value": safe_url(value) if name.endswith("_url") else value, "env": env,
+                     "source": "environment" if os.getenv(env) else "default"}
+    return out
 
 
 def get_settings() -> Settings:

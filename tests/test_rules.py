@@ -4,10 +4,10 @@ from datetime import datetime
 
 import pytest
 
-from app.broker import retry_step
-from app.extractor import looks_like_loop
-from app.jobs import in_window, next_window_start, parse_window, retry_delay_s
-from app.validator import Issue, review_gate
+from app.adapters.broker import retry_step
+from app.adapters.vlm import looks_like_loop
+from app.domain.jobs import in_window, next_window_start, parse_window, retry_delay_s
+from app.domain.validator import Issue, diff_leaves, review_gate
 
 
 def test_schedule_window_across_midnight():
@@ -41,3 +41,12 @@ def test_loop_detector():
     table = "\n".join(f"| {i} | 2026-12-{i:02d} | barang {i} masuk |" for i in range(1, 30))
     assert not looks_like_loop(table)
     assert not looks_like_loop("Nama: " + "." * 300)  # dotted leader on a form
+
+
+@pytest.mark.parametrize("a, b, same", [
+    (58.0, 58, True), (58, 58.0, True), (58.5, 58.5, True), ("Batuk  pilek", "batuk pilek", True), (None, None, True),
+    (58.5, 58, False), (58, 59, False), (0, None, False), (0.0, False, False), (True, False, False), (1.0, True, False),
+])
+def test_two_readings_compared(a, b, same):
+    row = lambda v: {"extracted_records": [{"nilai": v}]}  # noqa: E731
+    assert diff_leaves(row(a), row(b)) == ([] if same else ["extracted_records[0].nilai"])
