@@ -3,6 +3,7 @@
     POST /v1/admin/pages              multipart: file, profile. Needs the header X-Requested-With: dashboard
     GET  /v1/admin/pages              ?profile=&status=&gate=&review=none|approved|rephoto&since=&until=&page_id=
                                       &limit=&offset=
+    GET  /v1/admin/export             ?format=csv|json and the filters of /pages: a file with the data, audited
     GET  /v1/admin/pages/{id}/events  timeline of one page
     GET  /v1/admin/overview           counts, pages in progress, queue
     GET  /v1/admin/stats              figures of the last 7 days for the dashboard cards
@@ -24,7 +25,7 @@ import time
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -34,7 +35,7 @@ from ..adapters.schema_registry import load_profiles
 from ..config import Settings
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
-from ..services import model_config, monitor, review, stats
+from ..services import export, model_config, monitor, review, stats
 from . import session, upload
 
 PING_S = 15
@@ -81,6 +82,10 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     async def config_refused(request: Request, exc: model_config.ConfigError):
         return JSONResponse({"detail": str(exc)}, status_code=409 if isinstance(exc, model_config.Conflict) else 422)
 
+    @app.exception_handler(export.ExportRefused)
+    async def export_refused(request: Request, exc: export.ExportRefused):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
     def feed_of(request: Request, pool) -> PageFeed:
         if getattr(request.app.state, "feed", None) is None:
             request.app.state.feed = PageFeed(pool)
@@ -114,6 +119,20 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                                           review=review_status, since=since, until=until, limit=limit, offset=offset,
                                           page_ids=page_id)
         return {"items": items, "total": total}
+
+    @app.get("/v1/admin/export")
+    async def export_data(format: Literal["csv", "json"], profile: str | None = None,
+                          status: Literal["queued", "processing", "done", "failed"] | None = None,
+                          gate: Literal["green", "yellow", "red"] | None = None,
+                          review_status: Annotated[Literal["none", "approved", "rephoto"] | None, Query(alias="review")] = None,
+                          since: AwareDatetime | None = None, until: AwareDatetime | None = None,
+                          user=Depends(current_user), pool=Depends(db)):
+        f = await export.export(pool, user["username"], load_profiles(s.schemas_dir), fmt=format,
+                                visible=review.visible_profiles(user, profile), status=status, gate=gate,
+                                review=review_status, since=since, until=until)
+        return Response(f.content, media_type=f.media_type, headers={
+            "Content-Disposition": f'attachment; filename="{f.filename}"', "Cache-Control": "no-store",
+            "X-Export-Pages": str(f.pages), "X-Export-Skipped": str(f.skipped), "X-Export-Unapproved": str(f.unapproved)})
 
     @app.get("/v1/admin/pages/{page_id}/events")
     async def page_events(page_id: str, user=Depends(current_user), pool=Depends(db)):

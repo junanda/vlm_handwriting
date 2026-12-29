@@ -100,6 +100,19 @@ Membuka satu halaman menampilkan:
 
 Fotonya juga memakai kotak: tekan nama isian untuk melihat letaknya di foto, atau tekan kotak untuk menemukan isiannya.
 
+#### Ekspor
+
+**Unduh CSV** dan **Unduh JSON** mengambil semua halaman yang cocok dengan saringan, bukan hanya yang terlihat di layar. Validator hanya mendapat data proyeknya sendiri.
+
+- **CSV** untuk Excel berpengaturan Indonesia: pemisah titik koma, desimal koma, satu baris per baris di buku. Kolom tiap jenis buku berbeda, jadi pilih satu jenis buku dulu. Waktu memakai jam server.
+- **JSON** untuk program lain: data seperti tersimpan di database, dan boleh memuat beberapa jenis buku.
+- Halaman yang sudah disetujui berisi hasil koreksi, yang lain berisi bacaan model. Kolom **Sumber data** dan **Tinjauan** membedakannya. Untuk data yang sudah dicek saja, pilih Tinjauan "Disetujui".
+- Halaman yang belum punya hasil baca tidak ikut; jumlahnya ditulis setelah unduhan.
+- Isian yang bisa terbaca Excel sebagai rumus (misalnya diawali `=`) diberi tanda petik `'` di depannya.
+- Excel menghapus nol di depan dan membulatkan angka panjang saat CSV dibuka langsung, misalnya nomor registrasi `00123`. Impor lewat **Data > Dari Teks/CSV** dan pilih tipe kolom Teks.
+- Paling banyak 5.000 halaman per berkas. Lebih dari itu ditolak; persempit tanggalnya.
+- Setiap ekspor dicatat di audit log: siapa, format, saringan, dan jumlah halaman, tanpa isi datanya.
+
 Menu ini hanya untuk melihat. Untuk mengoreksi, tekan **Tinjau dan koreksi**.
 
 ### Unggah

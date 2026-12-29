@@ -9,6 +9,7 @@
 	<symbol id="i-tinjau" viewBox="0 0 20 20"><path d="M16 9V6.500L12 2.500H5.500A1.5 1.5 0 0 0 4 4v12a1.5 1.5 0 0 0 1.5 1.500H9M7.5 7h3M7.5 10.500h2M11 15l2.2 2.2 4.3-4.7" /></symbol>
 	<symbol id="i-data" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" /><path d="M2.5 8h15M2.5 12.300h15M7.5 8v8.5" /></symbol>
 	<symbol id="i-unggah" viewBox="0 0 20 20"><path d="M3 12.5V15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.500M10 12.5V3M6.3 6.5 10 3l3.7 3.5" /></symbol>
+	<symbol id="i-unduh" viewBox="0 0 20 20"><path d="M3 12.5V15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.500M10 3v9.500M6.3 9 10 12.500 13.700 9" /></symbol>
 	<symbol id="i-proses" viewBox="0 0 20 20"><circle cx="5" cy="5" r="2.3" /><circle cx="5" cy="15" r="2.3" /><path d="M5 7.300v5.400M10.5 5H18M10.5 15H18" /></symbol>
 	<symbol id="i-model" viewBox="0 0 20 20"><path d="M2 6h6.700M13.3 6H18M2 14h2.700M9.3 14H18" /><circle cx="11" cy="6" r="2.3" /><circle cx="7" cy="14" r="2.3" /></symbol>
 	<symbol id="i-lonceng" viewBox="0 0 20 20"><path d="M5 8.500a5 5 0 0 1 10 0c0 4 1.7 5.5 1.7 5.500H3.300S5 12.5 5 8.500M8.3 17a2 2 0 0 0 3.4 0" /></symbol>

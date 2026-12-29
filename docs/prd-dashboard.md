@@ -232,7 +232,7 @@ Mengikuti lapisan yang ada (`entrypoints` → `services` → `adapters` → `dom
 | `GET /v1/admin/logs`, `/audit` | Kejadian proses dan audit log |
 | `GET /v1/admin/stream` | Pembaruan langsung lewat Server-Sent Events |
 | `GET`, `PUT /v1/admin/config`; `POST /v1/admin/config/test` | Konfigurasi model |
-| `GET /v1/admin/export` | Ekspor CSV atau JSON |
+| `GET /v1/admin/export` | Ekspor CSV atau JSON dengan saringan yang sama; CSV untuk satu jenis buku, paling banyak 5.000 halaman |
 
 Endpoint `/v1/review/...` tetap dipakai untuk login, detail, foto, dan keputusan. Izin per proyek diperiksa di server pada setiap endpoint, bukan hanya disembunyikan di menu.
 

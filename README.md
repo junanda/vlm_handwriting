@@ -189,7 +189,7 @@ Keamanan:
 
 - Password disimpan dengan scrypt. Sesi disimpan di cookie HttpOnly dengan SameSite=Strict, dan atribut Secure dipakai otomatis di HTTPS. Database hanya menyimpan hash token sesi.
 - Login dikunci 15 menit setelah 5 kali salah.
-- Setiap login, buka halaman, persetujuan, dan permintaan foto ulang dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.entrypoints.users_cli verify-audit`.
+- Setiap login, buka halaman, persetujuan, permintaan foto ulang, dan ekspor data dicatat di tabel `audit_log`. Yang dicatat hanya nama field yang diubah, bukan isinya. Tiap baris membawa hash baris sebelumnya, dan trigger menolak UPDATE serta DELETE. Cek keutuhannya dengan `uv run python -m app.entrypoints.users_cli verify-audit`.
 
 ### Retensi foto
 
@@ -392,6 +392,7 @@ app/
     pipeline.py         satu halaman: Pola 1 atau Pola 2, validasi, envelope v2
     intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
     review.py           hak akses, cek koreksi, syarat keputusan
+    export.py           ekspor data ke CSV dan JSON
     retention.py        penghapusan foto dan kejadian proses sesuai retensi
     monitor.py          ringkasan, kesehatan sistem, dan konfigurasi untuk dashboard
   adapters/             akses ke dunia luar
