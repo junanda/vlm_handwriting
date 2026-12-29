@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.ts';
+	import { api, download } from '#lib/api.ts';
 	import Icon from '#lib/Icon.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -23,17 +23,44 @@
 	let error = $state('');
 	let run = 0;
 
+	const filters = $derived({
+		profile: f.profile,
+		status: f.status,
+		gate: f.gate,
+		review: f.review,
+		since: f.dari && dayStart(f.dari),
+		until: f.sampai && dayStart(f.sampai, 1)
+	});
+
+	let saving = $state('');
+	let saved = $state('');
+	let saveError = $state('');
+	// Every kind of book has its own columns, so one table holds one kind.
+	const oneBook = $derived(!!f.profile || (session.me?.profiles.length ?? 0) < 2);
+
+	async function save(format: string) {
+		saving = format;
+		saved = saveError = '';
+		try {
+			const h = await download(`/v1/admin/export?${query({ format, ...filters })}`);
+			const [n, skipped, unapproved] = ['Pages', 'Skipped', 'Unapproved'].map((k) => Number(h.get(`X-Export-${k}`)));
+			saved =
+				`Berkas berisi ${count(n)} halaman.` +
+				(unapproved ? ` ${count(unapproved)} di antaranya kuning atau merah dan belum disetujui; lihat kolom Tinjauan.` : '') +
+				(skipped ? ` ${count(skipped)} halaman tidak ikut karena belum ada hasil bacanya.` : '');
+		} catch (e) {
+			saveError = (e as Error).message;
+		} finally {
+			saving = '';
+		}
+	}
+
 	async function load() {
 		const mine = ++run;
 		try {
 			const result = await api<{ items: PageRow[]; total: number }>(
 				`/v1/admin/pages?${query({
-					profile: f.profile,
-					status: f.status,
-					gate: f.gate,
-					review: f.review,
-					since: f.dari && dayStart(f.dari),
-					until: f.sampai && dayStart(f.sampai, 1),
+					...filters,
 					limit: SIZE,
 					offset
 				})}`
@@ -53,6 +80,7 @@
 	});
 
 	function show(changes: Record<string, string | number>) {
+		saved = saveError = ''; // about the previous list
 		const q = query({ ...f, ...changes });
 		goto(`${resolve('/data')}${q ? `?${q}` : ''}`, { reset: 'mulai' in changes });
 	}
@@ -118,10 +146,29 @@
 	{#if error}<p class="notice bad" role="alert">{error}</p>{/if}
 
 	{#if list}
-		<p class="total" role="status">
-			{count(list.total)} halaman{filtered ? ' sesuai saringan' : ''}
-			{#if filtered}<a href={resolve('/data')}>Hapus saringan</a>{/if}
-		</p>
+		<div class="summary">
+			<p role="status">
+				{count(list.total)} halaman{filtered ? ' sesuai saringan' : ''}
+				{#if filtered}<a href={resolve('/data')}>Hapus saringan</a>{/if}
+			</p>
+			{#if list.total}
+				<div class="export" role="group" aria-label="Ekspor data">
+					{#each ['csv', 'json'] as format (format)}
+						<button
+							class="btn"
+							disabled={!!saving || (format === 'csv' && !oneBook)}
+							aria-describedby={format === 'csv' && !oneBook ? 'csv-hint' : undefined}
+							onclick={() => save(format)}
+						>
+							<Icon name="unduh" />{saving === format ? 'Menyiapkan...' : `Unduh ${format.toUpperCase()}`}
+						</button>
+					{/each}
+				</div>
+				{#if !oneBook}<p id="csv-hint" class="muted hint">Untuk CSV, pilih satu jenis buku dulu karena kolomnya berbeda.</p>{/if}
+			{/if}
+		</div>
+		<p class="saved" role="status">{saved}</p>
+		{#if saveError}<p class="notice bad" role="alert">Ekspor gagal: {saveError}</p>{/if}
 		{#if list.items.length}
 			<div class="scroll">
 				<table class="stack-table">
@@ -194,7 +241,41 @@
 		color: var(--accent);
 		transform: translateX(3px);
 	}
-	.total {
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 20px;
 		margin: 18px 0 8px;
+	}
+	.export {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.hint {
+		flex-basis: 100%;
+		text-align: right;
+	}
+	.hint,
+	.saved {
+		font-size: 0.9rem;
+	}
+	.saved:not(:empty) {
+		margin-bottom: 12px;
+	}
+	@media (max-width: 767px) {
+		.export {
+			flex: 1 1 100%;
+		}
+		.export .btn {
+			flex: 1 1 0;
+			padding-inline: 8px;
+			white-space: nowrap;
+		}
+		.hint {
+			text-align: left;
+		}
 	}
 </style>

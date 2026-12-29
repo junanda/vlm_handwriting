@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { chooser, failOnPageErrors, login, PASSWORD, photo, readPage, row } from './helpers.ts';
 
@@ -176,6 +177,36 @@ test('data: foto bisa diperbesar, digeser, dan diputar dengan keyboard', async (
 	await page.getByRole('button', { name: 'Putar' }).click();
 	const turned = (await img.boundingBox())!;
 	expect(turned.height).toBeGreaterThan(turned.width); // 64x48 on its side
+});
+
+test('data: ekspor mengikuti saringan, dan CSV perlu satu jenis buku', async ({ page }) => {
+	await login(page, 'kepala');
+	const id = await readPage(page, 'ekspor.jpg', 220);
+	await page.goto('/admin/data?gate=green');
+	const csv = page.getByRole('button', { name: 'Unduh CSV' });
+	await expect(csv).toBeDisabled();
+	await expect(page.getByText('pilih satu jenis buku dulu')).toBeVisible();
+	await page.getByLabel('Jenis buku').selectOption('logbook_operasional');
+
+	const [file] = await Promise.all([page.waitForEvent('download'), csv.click()]);
+	expect(file.suggestedFilename()).toMatch(/^ekspor-logbook_operasional-\d{8}-\d{4}\.csv$/);
+	const text = readFileSync(await file.path(), 'utf8');
+	expect(text).toContain('ID halaman;Diunggah;Warna');
+	expect(text).toContain(id);
+	expect(text).not.toContain(';Kuning;');
+	await expect(page.getByText(/^Berkas berisi \d+ halaman\.$/)).toBeVisible();
+
+	const [json] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Unduh JSON' }).click()]);
+	const data = JSON.parse(readFileSync(await json.path(), 'utf8'));
+	expect(data.filters).toEqual({ gate: 'green', profiles: ['logbook_operasional'] });
+	expect(data.pages.map((p: { page_id: string }) => p.page_id)).toContain(id);
+
+	// A refusal is told on the page, and is gone once the list is another one.
+	await page.route('**/v1/admin/export*', (r) => r.fulfill({ status: 422, json: { detail: 'lebih dari 5000 halaman' } }));
+	await csv.click();
+	await expect(page.getByRole('alert')).toHaveText('Ekspor gagal: lebih dari 5000 halaman');
+	await page.getByLabel('Warna').selectOption('red');
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('data: saringan tersimpan di alamat, dan foto yang dihapus dijelaskan', async ({ page }) => {
