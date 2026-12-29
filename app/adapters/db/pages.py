@@ -112,11 +112,39 @@ async def set_locations(pool, page_id: str, locations: dict) -> None:
     await pool.execute("UPDATE pages SET locations = $2 WHERE page_id = $1", page_id, locations)
 
 
+UNREAD = """status IN ('done', 'failed') AND result IS NULL AND review_status IS NULL AND photo_deleted_at IS NULL"""
+
+
+async def unread(pool, limit: int) -> tuple[list[dict], int]:
+    """Pages that ended without a result and wait for a decision, newest first, and how many there are."""
+    rows = await pool.fetch(f"""SELECT page_id, profile, error, attempts, finished_at FROM pages WHERE {UNREAD}
+                                ORDER BY finished_at DESC, page_id LIMIT $1""", limit)
+    return ([{"page_id": str(r["page_id"]), "profile": r["profile"], "error": r["error"], "attempts": r["attempts"],
+              "finished_at": r["finished_at"].isoformat(timespec="seconds")} for r in rows],
+            await pool.fetchval(f"SELECT count(*) FROM pages WHERE {UNREAD}"))
+
+
+async def reset_unread(pool, username: str, page_ids: list[str] | None, limit: int) -> list:
+    """Back to 'queued', with an audit entry per page. The higher review_version refuses a decision from a form that
+    was opened before. `attempts` goes on counting, so the timeline tells the readings apart."""
+    async with pool.acquire() as conn, conn.transaction():
+        rows = await conn.fetch(
+            f"""UPDATE pages SET status = 'queued', gate = NULL, error = NULL, error_count = 0, review_reasons = '[]',
+                       latency_s = NULL, enqueued_at = NULL, finished_at = NULL, requeued_at = now(),
+                       locate_tries = 0, locate_at = NULL, review_version = review_version + 1
+                WHERE page_id IN (SELECT page_id FROM pages WHERE {UNREAD} AND ($1::uuid[] IS NULL OR page_id = ANY($1))
+                                  ORDER BY created_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+                RETURNING page_id, profile, priority, attempts, created_at""", page_ids, limit)
+        for r in rows:
+            await audit.record(conn, username, "requeue", r["page_id"], {"attempts": r["attempts"]})
+    return sorted(rows, key=lambda r: r["created_at"])
+
+
 async def unpublished(pool, older_than: timedelta) -> list:
     cutoff = datetime.now(timezone.utc) - older_than
     return await pool.fetch(
         """SELECT page_id, profile, priority FROM pages
-           WHERE enqueued_at IS NULL AND status = 'queued' AND created_at < $1
+           WHERE enqueued_at IS NULL AND status = 'queued' AND COALESCE(requeued_at, created_at) < $1
            ORDER BY created_at LIMIT 500""", cutoff)
 
 

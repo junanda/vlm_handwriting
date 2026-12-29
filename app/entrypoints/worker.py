@@ -81,7 +81,7 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     async def give_up_or_retry(reason: str, runtime_down: bool) -> Outcome:
         kind = "server inferensi tidak bisa dihubungi" if runtime_down else reason.split(":")[0]
         if runtime_down:
-            waited_h = (datetime.now(timezone.utc) - rec["created_at"]).total_seconds() / 3600
+            waited_h = (datetime.now(timezone.utc) - (rec["requeued_at"] or rec["created_at"])).total_seconds() / 3600
             if waited_h < s.runtime_wait_h:
                 await pages.requeue(pool, page_id, f"{reason} (dicoba lagi)")
                 delay = retry_delay_s(rec["attempts"])

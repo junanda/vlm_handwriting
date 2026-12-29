@@ -153,7 +153,7 @@ async def decide(pool, user, rec, profile: dict, *, decision: str, data: dict | 
         reviewed=reviewed, note=note, username=user["username"], action=decision, detail=detail)
     if done is None:
         latest = await pages.get_page(pool, str(rec["page_id"]))
-        raise DecisionConflict({"message": f"halaman ini baru saja direview oleh {latest['reviewed_by']}; "
-                                           "muat ulang untuk melihat versinya",
+        what = f"direview oleh {latest['reviewed_by']}" if latest["reviewed_by"] else "diantrekan untuk dibaca ulang"
+        raise DecisionConflict({"message": f"halaman ini baru saja {what}; muat ulang untuk melihat versinya",
                                 "version": latest["review_version"]})
     return done
