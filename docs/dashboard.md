@@ -149,6 +149,16 @@ Yang perlu diketahui:
 - `OCR_PROMPT` hanya diatur di server dan bawaannya ditulis untuk GLM-OCR. Ganti juga bila memakai model OCR lain.
 - Cara baca yang ditulis di skema sebuah buku tetap menang atas pengaturan ini.
 
+### Audit (admin)
+
+Siapa melakukan apa dan kapan: login, membuka halaman, keputusan, ekspor, perubahan pengaturan model dan akun, penghapusan foto, dan keadaan jam server. Terbaru di atas, 15 catatan per halaman, bisa disaring menurut pengguna, tindakan, tanggal, dan ID halaman. Saringan tersimpan di alamat halaman.
+
+- Yang tercatat hanya nama isian yang diubah, bukan isinya.
+- Untuk login yang gagal, nama yang diketik hanya tampil kalau akunnya ada. Orang kadang mengetik password di kolom nama.
+- Catatan tidak bisa diubah atau dihapus dari dashboard, dan tidak ikut dihapus oleh retensi.
+
+**Cek keutuhan** menghitung ulang rantai hash seluruh catatan, sama dengan `users verify-audit` di server. Bila ada catatan yang diubah atau dihapus di tengah, nomor pertama yang tidak cocok ditampilkan. Yang tidak bisa diketahui dari pemeriksaan ini: catatan paling akhir yang dihapus, dan rantai yang seluruhnya dihitung ulang oleh orang yang menguasai database. Untuk itu, bandingkan dengan salinan cadangan database.
+
 ## Untuk pengembang
 
 Butuh Node.js 24, hanya di komputer pengembang.
