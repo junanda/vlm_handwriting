@@ -89,6 +89,29 @@ async def finish(pool, page_id: str, *, status: str, gate: str, error: str | Non
         page_id, status, gate, error, review_reasons or [], latency_s, result, ocr_confidence)
 
 
+async def claim_unlocated(pool, page_id: str | None = None):
+    """Take a page whose fields still have to be found on its photo: this one, or the newest. None when there is
+    none. After three tries, or while another worker may be busy with it, a page is left alone."""
+    return await pool.fetchrow(
+        """UPDATE pages SET locate_tries = locate_tries + 1, locate_at = now()
+           WHERE page_id = (SELECT page_id FROM pages
+                            WHERE status = 'done' AND result IS NOT NULL AND locations IS NULL
+                              AND photo_deleted_at IS NULL AND locate_tries < 3
+                              AND (locate_at IS NULL OR locate_at < now() - interval '10 minutes')
+                              AND ($1::uuid IS NULL OR page_id = $1)
+                            ORDER BY created_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+           RETURNING *""", page_id)
+
+
+async def forget_locate_try(pool, page_id) -> None:
+    """The try ended for a reason that has nothing to do with the page."""
+    await pool.execute("UPDATE pages SET locate_tries = GREATEST(0, locate_tries - 1) WHERE page_id = $1", page_id)
+
+
+async def set_locations(pool, page_id: str, locations: dict) -> None:
+    await pool.execute("UPDATE pages SET locations = $2 WHERE page_id = $1", page_id, locations)
+
+
 async def unpublished(pool, older_than: timedelta) -> list:
     cutoff = datetime.now(timezone.utc) - older_than
     return await pool.fetch(

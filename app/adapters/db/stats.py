@@ -59,6 +59,6 @@ async def stage_seconds(pool, profiles: list[str] | None, since: datetime) -> di
                                    ELSE e.duration_s END) AS seconds
            FROM page_events e JOIN pages p USING (page_id)
            WHERE ($1::text[] IS NULL OR p.profile = ANY($1)) AND e.at >= $2 AND e.level = 'info'
-             AND (e.stage IN ('ocr', 'map', 'read', 'compare', 'validate') OR (e.stage = 'started' AND e.attempt = 1))
+             AND (e.stage IN ('ocr', 'map', 'read', 'compare', 'validate', 'locate') OR (e.stage = 'started' AND e.attempt = 1))
            GROUP BY 1""", profiles, since)
     return {r["stage"]: r["seconds"] for r in rows if r["seconds"] is not None}

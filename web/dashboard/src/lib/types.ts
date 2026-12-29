@@ -19,7 +19,13 @@ export interface PageState {
 export interface Change extends PageState {
 	profile: string;
 	needs_review: boolean;
+	/** Only the boxes on the photo were added. */
+	located?: boolean;
 }
+
+/** Where the fields stand on the photo: [x1, y1, x2, y2] from 0 to 1 per path; null when not looked for. */
+export type Locations = { boxes: Record<string, Box> } | null;
+export type Box = [number, number, number, number];
 
 export interface Overview {
 	pages: Partial<Record<Status, number>>;
@@ -141,6 +147,7 @@ export interface PageDetail {
 	model: { data: PageData; name: string | null; pipeline: 'pola1' | 'pola2'; ocr_text: string | null };
 	reviewed: PageData | null;
 	issues: Issue[];
+	locations: Locations;
 }
 
 /** The settings an admin may change. */

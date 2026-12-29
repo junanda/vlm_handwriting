@@ -43,7 +43,7 @@ Akurasi ekstraksi hanya menghitung halaman yang dicek orang, dan yang dicek teru
 | :-- | :-- | :-- |
 | Masuk | Formulir | Gambar tulisan menjadi isian, dengan tanda halaman; tanpa pendaftaran karena akun dibuat admin |
 | Dashboard | Menunggu dicek | Setiap warna di grafik menjelaskan artinya |
-| Tinjau | Isian yang disorot | Antrean, foto, dan isian berdampingan; di HP foto tetap di atas isian. Letak isian di foto ditandai di Fase 2 |
+| Tinjau | Isian yang disorot | Antrean, foto, dan isian berdampingan; di HP foto tetap di atas isian. Kotak di foto: kuning putus-putus untuk ragu, merah penuh untuk melanggar aturan, abu-abu tipis untuk isian lain, garis luar biru untuk isian yang dipilih |
 | Unggah | Kotak unggah | Jenis buku dipilih dulu; setiap foto punya status sendiri; yang sedang dibaca selalu tampil |
 | Proses | Bagian yang bermasalah | Tahap halaman yang sedang dibaca, dan lama tiap tahap |
 | Model | Cara membaca | Kedua pola digambar sebagai urutan; uji dulu, baru simpan |

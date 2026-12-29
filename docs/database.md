@@ -103,6 +103,9 @@ Satu baris per foto. Ini sumber kebenaran status halaman; RabbitMQ hanya membawa
 | `review_version` | integer | Naik setiap keputusan; mencegah dua validator saling menimpa |
 | `config_version` | integer | Versi `model_config` saat terakhir dibaca; `0` berarti environment. Kosong bila belum dibaca |
 | `ocr_confidence` | double precision | Rata-rata keyakinan kata dari model OCR, 0 sampai 1. Kosong pada Pola 1 dan halaman yang dibaca sebelum kolom ini ada |
+| `locations` | jsonb | Letak isian di foto, diisi sesudah `result`: langsung untuk halaman kuning dan merah, saat antrean kosong untuk halaman hijau dan halaman lama. Isinya `model`, `asked` (jumlah isian yang dicari), dan `boxes` berisi `[x1, y1, x2, y2]` per isian, 0 sampai 1 pada foto yang sudah tegak. Kosong bila belum dicari atau pencarian gagal |
+| `locate_tries` | integer | Berapa kali letak isian dicari; berhenti setelah 3 |
+| `locate_at` | timestamp with time zone | Terakhir kali letak isian mulai dicari |
 | `photo_deleted_at` | timestamp with time zone | Waktu foto dihapus job retensi. Barisnya tetap ada |
 
 ```mermaid
@@ -141,7 +144,7 @@ Kejadian proses untuk linimasa dan log. Tidak pernah berisi isi halaman. Dihapus
 | `at` | timestamp with time zone | Waktu kejadian |
 | `page_id` | uuid | Halaman |
 | `profile` | text | Jenis buku |
-| `stage` | text | `received`, `queued`, `started`, `ocr`, `map`, `read`, `compare`, `validate`, `retry`, `done`, `failed` |
+| `stage` | text | `received`, `queued`, `started`, `ocr`, `map`, `read`, `compare`, `validate`, `retry`, `done`, `locate`, `failed` |
 | `level` | text | `info`, `warning`, `error` |
 | `message` | text | Keterangan singkat, misalnya jenis error |
 | `duration_s` | double precision | Lama tahap |

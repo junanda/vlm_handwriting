@@ -1,6 +1,8 @@
 import type { Issue, PageData } from './types';
 
 export interface Line {
+	/** Where the model's value belongs ("h.tanggal", "3.jam"); empty when it has none. */
+	place: string;
 	label: string;
 	model: unknown;
 	reviewed: unknown;
@@ -74,6 +76,7 @@ export function compare(
 		else rest.push(issue);
 	}
 	const line = (text: string, a: unknown, b: unknown, place: string): Line => ({
+		place,
 		label: text,
 		model: a,
 		reviewed: b,

@@ -72,10 +72,14 @@
 			aria-invalid={wrong ? 'true' : undefined}
 		/>
 	{/if}
-	<div id="{id}-why">{#each marks as m (m.message)}<p class="why">{m.message}</p>{/each}</div>
+	<div id="{id}-why">{#each marks as m (m.message)}<p class="why">{m.message}</p>{/each}{#if marks.length && draft.lost(place)}<p class="lost">Letak di foto tidak ditemukan{draft.near(place) ? ', barisnya disorot.' : '.'}</p>{/if}</div>
 </div>
 
 <style>
+	.lost {
+		font-size: 0.875rem;
+		color: var(--muted);
+	}
 	textarea {
 		display: block;
 		overflow: hidden;

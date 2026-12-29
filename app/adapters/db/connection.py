@@ -119,6 +119,13 @@ ALTER TABLE pages ADD COLUMN IF NOT EXISTS config_version integer;
 -- Average confidence of the words OCR read, 0 to 1. NULL without an OCR step (Pola 1) or from before this column.
 ALTER TABLE pages ADD COLUMN IF NOT EXISTS ocr_confidence double precision;
 
+-- Where each field stands on the photo: {"model", "asked", "boxes": {path: [x1, y1, x2, y2]}}, 0 to 1 on the upright
+-- photo. Written after `result`: at once for yellow and red pages, for the others when the queue is empty.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS locations jsonb;
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS locate_tries integer NOT NULL DEFAULT 0;
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS locate_at timestamptz;   -- last try; keeps two workers off one page
+CREATE INDEX IF NOT EXISTS pages_unlocated ON pages (created_at DESC) WHERE locations IS NULL AND status = 'done';
+
 -- One stored page read with other settings, to compare. Purged by the retention job.
 CREATE TABLE IF NOT EXISTS config_tests (
     test_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -140,10 +147,11 @@ CREATE OR REPLACE FUNCTION pages_notify() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM pg_notify('ocr_pages_' || TG_TABLE_SCHEMA, json_build_object(
         'page_id', NEW.page_id, 'profile', NEW.profile, 'status', NEW.status, 'gate', NEW.gate,
-        'review_status', NEW.review_status)::text);
+        'review_status', NEW.review_status,
+        'located', TG_OP = 'UPDATE' AND NEW.locations IS DISTINCT FROM OLD.locations)::text);
     RETURN NULL;
 END $$;
-CREATE OR REPLACE TRIGGER pages_notify AFTER INSERT OR UPDATE OF status, gate, review_status ON pages
+CREATE OR REPLACE TRIGGER pages_notify AFTER INSERT OR UPDATE OF status, gate, review_status, locations ON pages
     FOR EACH ROW EXECUTE FUNCTION pages_notify();
 """
 

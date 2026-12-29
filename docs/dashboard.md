@@ -70,6 +70,17 @@ Selama menu Tinjau terbuka, pesan di pojok tidak muncul karena antreannya sudah 
 2. Cocokkan isian dengan foto. Kuning berarti model ragu, merah berarti melanggar aturan; alasannya ada di bawah isian. Aturan dicek ulang setiap kali isian berubah. Baris bisa ditambah atau dihapus.
 3. Tekan **Setujui** (Ctrl+Enter, atau Cmd+Enter di Mac). Halaman berikutnya langsung terbuka. Bila masih ada isian yang melanggar aturan, perbaiki, atau tekan **Sudah sesuai foto, setujui**.
 
+**Kotak di foto** menunjukkan letak isian yang perlu dicek: garis kuning putus-putus untuk ragu, garis merah penuh untuk melanggar aturan.
+
+- Tekan kotak untuk membuka isiannya. Sebaliknya, memilih isian menggeser dan memperbesar foto ke kotaknya.
+- **F8** atau **Isian berikutnya yang perlu dicek** pindah ke isian berikutnya; Shift+F8 kembali ke yang sebelumnya.
+- **Semua kotak** (ikon mata) menampilkan letak semua isian.
+- Isian yang tidak ketemu diberi keterangan "Letak di foto tidak ditemukan", dan barisnya disorot bila diketahui. Ini selalu terjadi pada paraf, karena paraf tidak punya teks untuk dicari.
+- Halaman tanpa isian yang perlu dicek (hijau, atau sudah diputuskan) langsung menampilkan semua kotak dengan garis abu-abu.
+- Untuk halaman kuning dan merah, kotak muncul sekitar 20 sampai 40 detik setelah halaman selesai dibaca. Halaman hijau dan halaman lama dikerjakan saat antrean kosong, yang terbaru lebih dulu. Sebelum itu tertulis "Letak isian di foto belum ditandai".
+- Tidak ada kotak untuk halaman yang fotonya sudah dihapus atau yang gagal dibaca, dan untuk baris yang ditambahkan validator.
+- Kotak bisa salah tempat. Yang menentukan tetap tulisan di foto.
+
 **Minta foto ulang** wajib disertai alasan, dan alasan itu tampil ke petugas. **Lewati** membuka halaman berikutnya tanpa keputusan.
 
 Perubahan yang belum disimpan tidak hilang diam-diam: pindah halaman meminta konfirmasi, dan bila sesi berakhir perubahan kembali setelah orang yang sama masuk lagi di tab itu. Bila validator lain memutuskan lebih dulu, keputusan Anda ditolak dan halaman bisa dimuat ulang.
@@ -86,6 +97,8 @@ Membuka satu halaman menampilkan:
 - **Hasil baca**, dengan alasan pada isian yang diragukan. Setelah dicek, hasil model dan hasil koreksi tampil berdampingan; "Hanya yang diubah" menyembunyikan sisanya.
 - **Linimasa proses**: tahap, lama, dan percobaan ulang.
 - **Riwayat pengguna**: siapa yang mengunggah, membuka, dan memutuskan. Membuka halaman ini juga dicatat.
+
+Fotonya juga memakai kotak: tekan nama isian untuk melihat letaknya di foto, atau tekan kotak untuk menemukan isiannya.
 
 Menu ini hanya untuk melihat. Untuk mengoreksi, tekan **Tinjau dan koreksi**.
 
@@ -156,10 +169,14 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `lib/system.svelte.ts` | Kondisi sistem dan peringatan admin |
 | `lib/uploads.svelte.ts` | Antrean unggah; tetap berjalan saat pindah menu |
 | `routes/tinjau/`, `lib/Check.svelte`, `lib/Field.svelte` | Layar Tinjau: antrean, satu halaman, satu isian |
-| `lib/draft.svelte.ts` | Isian yang sedang dikoreksi dan sorotannya |
+| `lib/draft.svelte.ts` | Isian yang sedang dikoreksi, sorotannya, dan kotaknya |
+| `lib/boxes.ts` | Letak isian dari API menjadi kotak |
+| `lib/Photo.svelte` | Foto dengan zoom, geser, putar, dan kotak |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |
 | `lib/types.ts` | Bentuk jawaban API. Ditulis tangan: ubah bersama endpoint-nya |
 | `lib/text.ts` | Istilah, tanggal, dan format angka |
+
+**Kotak di foto.** Setelah hasil baca tersimpan, worker meminta model menyebut semua tulisan di foto beserta letaknya (`app/services/locating.py`), lalu mencocokkannya ke isian (`app/domain/location.py`). Halaman kuning dan merah dikerjakan langsung; sisanya oleh `Worker.catch_up` saat antrean kosong dan masih dalam `SCHEDULE_WINDOW`, satu halaman setiap kali. Satu halaman dicoba paling banyak tiga kali; server model yang mati tidak dihitung. Kegagalan hanya tercatat sebagai peringatan di log. Ketepatannya diukur dengan `scripts/eval_boxes.py`; hasilnya ada di [PRD bagian 6](prd-dashboard.md#6-bounding-box).
 
 **Pembaruan langsung.** Trigger `pages_notify` mengirim perubahan lewat `NOTIFY`, API meneruskannya ke browser lewat `GET /v1/admin/stream`. Isinya hanya ID, jenis buku, dan status; browser lalu mengambil data terbaru lewat API biasa. Setelah sambungan pulih, semua angka diambil ulang karena perubahan selama putus tidak dikirim lagi.
 

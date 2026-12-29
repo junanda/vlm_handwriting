@@ -100,15 +100,18 @@ class VLMClient:
         self.s = settings or get_settings()
         self.client = OpenAI(base_url=self.s.vlm_base_url, api_key=self.s.vlm_api_key, timeout=self.s.vlm_timeout_s)
 
-    def _chat(self, messages: list, model: str, schema: dict | None, expect_json: bool) -> CallResult:
-        kwargs: dict = dict(model=model, temperature=0.0, max_tokens=self.s.vlm_max_tokens, messages=messages)
+    def _chat(self, messages: list, model: str, schema: dict | None, expect_json: bool,
+              max_tokens: int | None = None, retries: int | None = None) -> CallResult:
+        kwargs: dict = dict(model=model, temperature=0.0, messages=messages,
+                            max_tokens=max_tokens or self.s.vlm_max_tokens)
         if schema is not None and self.s.vlm_json_schema:
             kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "extraction", "schema": schema}}
         if self.s.vlm_logprobs:
             kwargs["logprobs"] = True
         t0 = time.perf_counter()
         try:
-            resp = self.client.chat.completions.create(**kwargs)
+            client = self.client if retries is None else self.client.with_options(max_retries=retries)
+            resp = client.chat.completions.create(**kwargs)
         except Exception as e:  # network / runtime error: report, don't crash a batch
             transient = isinstance(e, (APIConnectionError, APITimeoutError, InternalServerError, RateLimitError))
             return CallResult("", None, None, time.perf_counter() - t0, None, None,
@@ -176,6 +179,20 @@ class VLMClient:
              + ocr_text + "\n--- akhir OCR ---\n\nSkema:\n" + json.dumps(schema, ensure_ascii=False)},
         ]
         return self._chat(messages, model, schema, expect_json=True)
+
+    def find_writing(self, image_path: str) -> CallResult:
+        """Every piece of writing on the page with its box, in thousandths; domain.location.pieces reads the answer."""
+        b64, _ = prepare_image(image_path, self.s.img_max_side)
+        # Qwen-VL's own wording for this task.
+        prompt = ("Spotting all the text in the image, and output in JSON format as "
+                  "[{'bbox_2d': [x1, y1, x2, y2], 'text_content': 'text'}, ...].")
+        corner = {"type": "integer", "minimum": 0, "maximum": 1000}
+        schema = {"type": "array", "items": {"type": "object", "required": ["bbox_2d", "text_content"], "properties": {
+            "bbox_2d": {"type": "array", "items": corner, "minItems": 4, "maxItems": 4},
+            "text_content": {"type": "string"}}}}
+        messages = [{"role": "user", "content": [self._image_part(b64), {"type": "text", "text": prompt}]}]
+        return self._chat(messages, self.s.vlm_model, schema, expect_json=False, max_tokens=self.s.locate_max_tokens,
+                          retries=0)
 
     def extract_glm_ie(self, image_path: str, profile: dict, model: str, max_side: int | None = None) -> CallResult:
         """GLM-OCR information-extraction prompt: fixed template, model fills values."""

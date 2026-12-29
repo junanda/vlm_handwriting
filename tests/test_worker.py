@@ -199,3 +199,132 @@ async def test_scheduled_mode_does_not_consume_outside_window(pool, channel, set
     assert w.consumer_tag is None and await status_is(pool, pid, "queued")
     assert await broker.waiting(channel, s.queue_name) == 1
     await stop(w, task)
+
+
+# Boxes: looked for after the page is stored
+
+async def run_with_finder(pool, channel, settings, gate, find, **changes):
+    pid = await add_page(pool)
+    await broker.publish(channel, settings.queue_name, pid, "normal")
+    w = Worker(dataclasses.replace(settings, **changes), pool, lambda *a: fake_envelope(gate), find=find, tick_s=0.1)
+    task = start(w)
+    assert await wait_until(lambda: all_finished(pool, [pid]))
+    await stop(w, task)  # waits for the finder
+    log = await pool.fetch("SELECT stage, level, message FROM page_events WHERE page_id = $1 ORDER BY id", pid)
+    return await pages.get_page(pool, pid), [tuple(e) for e in log]
+
+
+async def test_boxes_are_stored_after_the_result(pool, channel, settings):
+    at_start = []
+    found = {"model": "m", "asked": 2, "boxes": {"header_context.tanggal": [0.1, 0.1, 0.2, 0.2]}}
+
+    def find(path, profile, result, s):
+        at_start.append((path, profile, result["quality"]["latency_s"]))
+        return found
+
+    rec, log = await run_with_finder(pool, channel, settings, "yellow", find)
+    assert at_start == [(rec["path"], "logbook_operasional", 1.5)]
+    assert rec["locations"] == found and rec["status"] == "done" and rec["gate"] == "yellow"
+    assert log[-2][0] == "done" and log[-1] == ("locate", "info", "letak 1 dari 2 isian ditemukan")
+
+
+async def test_failing_to_find_boxes_changes_nothing_else(pool, channel, settings):
+    def broken(*a):
+        raise ValueError("isi halaman")
+
+    rec, log = await run_with_finder(pool, channel, settings, "red", broken)
+    assert (rec["status"], rec["gate"], rec["error"], rec["locations"]) == ("done", "red", None, None)
+    assert rec["result"]["quality"]["latency_s"] == 1.5 and rec["attempts"] == 1
+    assert log[-1] == ("locate", "warning", "letak isian tidak dicari: ValueError")
+
+
+async def test_no_boxes_when_turned_off(pool, channel, settings):
+    calls = []
+    rec, _ = await run_with_finder(pool, channel, settings, "yellow", lambda *a: calls.append(1), locate_fields=False)
+    assert calls == [] and rec["locations"] is None and rec["locate_tries"] == 0
+
+
+FOUND = {"model": "m", "asked": 0, "boxes": {}}
+
+
+async def read_earlier(pool, n):
+    ids = []
+    for _ in range(n):
+        ids.append(await add_page(pool))
+        await pages.finish(pool, ids[-1], status="done", gate="green", result=fake_envelope())
+    return ids
+
+
+async def test_green_and_earlier_pages_get_boxes_once_the_queue_is_empty(pool, channel, settings):
+    earlier, order = await read_earlier(pool, 2), []
+    gone = (await read_earlier(pool, 1))[0]
+    await pool.execute("UPDATE pages SET photo_deleted_at = now() WHERE page_id = $1", gone)
+    fresh = await add_page(pool)
+    await broker.publish(channel, settings.queue_name, fresh, "normal")
+
+    def process(path, *a):
+        order.append(("read", path))
+        return fake_envelope("green")
+
+    def find(path, *a):
+        order.append(("find", path))
+        return FOUND
+
+    w = Worker(settings, pool, process, find=find, tick_s=0.1)
+    task = start(w)
+
+    async def all_located():
+        rows = await pages.get_pages(pool, [*earlier, fresh])
+        return all(r["locations"] == FOUND for r in rows.values())
+
+    assert await wait_until(all_located)
+    await stop(w, task)
+    assert order[0] == ("read", f"/photos/{fresh}.jpg") and len(order) == 4  # each page once
+    assert (await pages.get_page(pool, gone))["locations"] is None
+
+
+async def test_new_photo_goes_before_the_rest_of_the_earlier_pages(pool, channel, settings):
+    await read_earlier(pool, 4)
+    order = []
+
+    def find(path, *a):
+        order.append("find")
+        time.sleep(0.5)
+        return FOUND
+
+    w = Worker(settings, pool, lambda *a: order.append("read") or fake_envelope(), find=find, tick_s=0.1)
+    task = start(w)
+
+    async def busy():
+        return bool(order)
+
+    assert await wait_until(busy)
+    fresh = await add_page(pool)
+    await broker.publish(channel, settings.queue_name, fresh, "normal")
+    assert await wait_until(lambda: all_finished(pool, [fresh]))
+    await stop(w, task)
+    assert "read" in order[:3]
+
+
+async def test_a_page_is_tried_three_times_but_not_while_the_server_is_down(pool, settings):
+    [pid] = await read_earlier(pool, 1)
+
+    async def attempt(error):
+        def find(*a):
+            raise error
+        await pool.execute("UPDATE pages SET locate_at = NULL")
+        rec = await pages.claim_unlocated(pool)
+        return rec and await worker_mod.mark_fields(settings, pool, find, rec)
+
+    for _ in range(4):
+        assert await attempt(worker_mod.NotLocated("mati", server_down=True)) is False
+    for _ in range(3):
+        assert await attempt(worker_mod.NotLocated("kosong")) is True
+    assert await attempt(ValueError()) is None  # given up
+    assert (await pages.get_page(pool, pid))["locate_tries"] == 3
+
+
+async def test_two_workers_do_not_look_at_the_same_page(pool):
+    ids = await read_earlier(pool, 2)
+    got = [await pages.claim_unlocated(pool) for _ in range(3)]
+    assert {str(r["page_id"]) for r in got[:2]} == set(ids) and got[2] is None

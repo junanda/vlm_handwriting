@@ -5,7 +5,8 @@ its photo and model output, and the decision. Every view and decision goes to th
     POST /v1/review/logout
     GET  /v1/review/me
     GET  /v1/review/pages            ?queue=todo|done&gate=red|yellow|green&profile=&limit=&offset=
-    GET  /v1/review/pages/{id}       page, model output, saved correction, schema, issues
+    GET  /v1/review/pages/{id}       page, model output, saved correction, schema, issues, boxes
+    GET  /v1/review/pages/{id}/locations  only the boxes
     GET  /v1/review/pages/{id}/image the photo (HEIC converted to JPEG for the browser)
     POST /v1/review/pages/{id}/check corrected data -> remaining validation issues
     POST /v1/review/pages/{id}       {"decision": "approve"|"rephoto", "data", "note", "version", "accept_issues"}
@@ -136,7 +137,13 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
                       "quality": result.get("quality"), "processed_at": result.get("processed_at")},
             "reviewed": rec["reviewed"],
             "issues": review.issues_of(rec),
+            "locations": rec["locations"],
         }
+
+    @app.get("/v1/review/pages/{page_id}/locations")
+    async def locations(page_id: str, user=Depends(current_user), pool=Depends(db)):
+        """For a page that was opened before its boxes were found. Not a new view, so not in the audit log."""
+        return (await review.open_page(pool, user, page_id))["locations"]
 
     @app.get("/v1/review/pages/{page_id}/image")
     async def image(page_id: str, user=Depends(current_user), pool=Depends(db)):

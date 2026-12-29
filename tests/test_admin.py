@@ -385,7 +385,9 @@ async def test_feed_reports_changes_without_content(pool):
     await pages.finish(pool, pid, status="done", gate="red", review_reasons=["nama: Budi"], result={"a": "Budi"})
     change = await next_change(q1)
     assert change == {"page_id": pid, "profile": "logbook_operasional", "status": "done", "gate": "red",
-                      "review_status": None}
+                      "review_status": None, "located": False}
+    await pages.set_locations(pool, pid, {"boxes": {"nama": [0, 0, 1, 1]}})
+    assert await next_change(q1) == change | {"located": True}
     feed.unsubscribe(q1)
     await asyncio.gather(*feed.tasks)
     assert feed.conn is not None

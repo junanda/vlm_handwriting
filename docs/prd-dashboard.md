@@ -4,7 +4,7 @@
 | :-- | :-- |
 | Status | Disetujui pemilik proyek, 28 Desember 2026 |
 | Tanggal | 28 Desember 2026 |
-| Kemajuan | Fase 1 selesai. Notifikasi (N1 sampai N5) dan Fase 3 selesai. Kotak pada foto menunggu hasil Fase 0 |
+| Kemajuan | Fase 1 selesai. Notifikasi (N1 sampai N5) dan Fase 3 selesai. Kotak pada foto (T1 sampai T7) sudah dibuat; Fase 0 pada foto petugas belum dijalankan |
 | Dokumen terkait | [Panduan dashboard](dashboard.md), [Skema database](database.md) |
 | Teknologi | Svelte 5 dengan SvelteKit, di atas API FastAPI yang sudah ada |
 
@@ -159,19 +159,40 @@ Qwen3-VL-4B diberi foto dan daftar teks, lalu diminta mengembalikan koordinat ti
 
 Sembilan halaman menemukan semua teks. Satu halaman gagal karena output model berulang, memakan 96 detik, dan hanya menghasilkan 3 dari 12 kotak. Pada dua halaman contoh (logbook dan kesehatan), 28 dari 28 isian mendapat kotak; beberapa kotak ikut mencakup label atau teks di sebelahnya.
 
-**Yang belum terbukti:** teks yang diberikan di uji ini adalah teks yang benar. Dalam pemakaian nyata, isian yang ragu justru mungkin salah baca, sehingga letaknya bisa lebih sulit ditemukan. Paraf dan isian kosong juga belum diuji. Keduanya diuji di Fase 0 (bagian 9).
+**Yang belum terbukti:** teks yang diberikan di uji ini adalah teks yang benar. Dalam pemakaian nyata, isian yang ragu justru mungkin salah baca, sehingga letaknya bisa lebih sulit ditemukan. Paraf dan isian kosong juga belum diuji. Keduanya diuji di uji kedua.
+
+### Uji kedua (29 Desember 2026): cara bertanya diubah
+
+Pada tabel dengan banyak nilai kembar, cara di atas gagal: model yang diberi tahu nama kolom dan nomor baris menebak pola kotak-kotak tabel, bukan mencari tulisannya. Karena itu model sekarang hanya diminta menyebut semua tulisan yang terlihat beserta kotaknya, tanpa diberi tahu nilai yang dicari. Pencocokan ke isian dikerjakan oleh kode biasa (`app/domain/location.py`) menurut kemiripan teks dan urutan baris.
+
+| Kumpulan halaman | Isian | Cara lama | Cara baru | Cara baru, teks salah baca | Tanpa kotak (salah baca) |
+| :-- | --: | --: | --: | --: | --: |
+| Foto tulisan tangan (Kaggle Appen) | 101 | 97% | 91% | 84% | 14% |
+| Tabel buatan, nilai berulang | 165 | 40% | 98% | 98% | 0% |
+| Halaman buatan tiga proyek, miring 1,5 sampai 2,5 derajat | 39 | tidak diuji | 100% | 95% | 5% |
+
+- Teks salah baca berarti sekitar satu dari lima huruf diganti huruf yang mirip.
+- Cara lama pada tabel dihitung dari 101 isian di 3 tabel dan memakai ukuran titik tengah; teks salah baca hanya 19%.
+- Angka cara baru adalah kotak yang menutupi tulisan yang benar lebih banyak daripada tulisan lain. Dengan ukuran titik tengah di dalam tulisan, hasilnya 91% dan 84% (foto), 81% dan 81% (tabel), 85% dan 79% (halaman buatan), karena kotak model sering bergeser beberapa piksel dari tulisan yang tipis.
+- Dari 20 isian yang teksnya tidak ada di foto, tidak ada yang diberi kotak. Cara lama memberi kotak pada 2 dari 6.
+- Satu foto Kaggle hanya terbaca 4 dari 10 baris karena model berhenti terlalu cepat; sisanya tampil tanpa kotak.
+- Paraf tidak punya teks, jadi tidak pernah mendapat kotak. Barisnya yang disorot.
+- Waktu tambahan: median 18 detik, paling lama 40 detik per halaman di Mac M1 Pro.
+
+Uji ini bisa diulang dengan `uv run python scripts/eval_boxes.py`. **Yang masih belum terbukti:** foto dari petugas sendiri. Target 85% di Fase 0 baru bisa dinyatakan tercapai setelah diuji di sana.
 
 ### Rancangan
 
-1. Setelah validasi, bila gerbang kuning atau merah, worker meminta letak isian dalam satu panggilan tambahan. Halaman hijau dilewati, jadi tidak menambah waktu.
-2. Permintaan berisi nama kolom, nilai, dan nomor baris, supaya nilai yang muncul dua kali (misalnya "Normal") tidak tertukar.
+1. Setelah hasil baca tersimpan, bila gerbang kuning atau merah, worker meminta semua tulisan dan kotaknya dalam satu panggilan tambahan. Halaman hijau dan halaman lama dikerjakan saat antrean kosong, jadi foto baru menunggu paling lama satu halaman.
+2. Tulisan dicocokkan ke isian menurut kemiripan teks. Baris catatan harus berurutan dari atas ke bawah, supaya nilai yang muncul dua kali (misalnya "Normal") tidak tertukar. Isian yang tidak ketemu dibiarkan tanpa kotak.
 3. Output dibatasi panjangnya dan diberi batas waktu sendiri. Kegagalan tidak mengubah gerbang atau hasil baca; halaman hanya tampil tanpa kotak.
-4. Kotak yang keluar dari gambar, terbalik, atau sangat besar dibuang.
-5. Koordinat disimpan 0 sampai 1 terhadap foto yang sudah diputar menurut EXIF, sama dengan yang dilihat model:
+4. Kotak yang keluar dari gambar atau terbalik dibuang.
+5. Disimpan di kolom `pages.locations`, terpisah dari `result` yang tidak pernah diubah. Koordinat 0 sampai 1 terhadap foto yang sudah diputar menurut EXIF, sama dengan yang dilihat model:
 
 ```json
-"locations": {
+{
   "model": "qwen3-vl-4b",
+  "asked": 14,
   "boxes": { "extracted_records[1].jam": [0.112, 0.236, 0.171, 0.250] }
 }
 ```
@@ -260,7 +281,7 @@ Fase 0 dan 1 bisa berjalan bersamaan. Fase 1 sudah berguna tanpa kotak.
 | Risiko | Penanganan |
 | :-- | :-- |
 | Kotak salah letak membuat validator mengecek bagian yang keliru | Fase 0; validator tetap melihat seluruh foto; tidak ada kotak tebakan |
-| Waktu proses bertambah ±16 detik di Mac untuk halaman kuning dan merah | Hanya untuk halaman itu; ukur ulang di GPU server |
+| Waktu proses bertambah ±18 detik di Mac untuk halaman kuning dan merah | Halaman lain dikerjakan saat antrean kosong; ukur ulang di GPU server |
 | Model mengulang output saat mencari letak | Batas output dan batas waktu sendiri |
 | Konfigurasi salah menurunkan mutu semua halaman | Uji sebelum simpan, riwayat, kembali ke versi lama |
 | Dua UI review dirawat bersamaan | `/review/` lama dihapus di akhir Fase 2 |

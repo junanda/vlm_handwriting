@@ -13,7 +13,7 @@ Tidak ada API AI cloud yang dipanggil. Data tidak keluar dari server, karena seb
 | Upload API, antrean RabbitMQ, worker, status di PostgreSQL | Selesai, diuji end-to-end di Mac |
 | Upload resumable (tus) dan PWA lapangan | Selesai, diuji di Chrome desktop dan headless; belum dicoba di iPad atau HP fisik |
 | UI review untuk validator, akun validator, audit log berantai | Selesai, diuji di Chrome desktop |
-| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1, notifikasi, dan pengaturan model selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Kotak pada foto belum dibuat |
+| Dashboard admin dan validator ([PRD](docs/prd-dashboard.md)) | Fase 1, notifikasi, pengaturan model, dan kotak penanda di foto selesai, diuji di Chrome ([panduan](docs/dashboard.md)). Ketepatan kotak belum diuji pada foto petugas |
 | Pola 2 (GLM-OCR membaca, Qwen3-VL-4B mengisi skema) di pipeline | Selesai; pilih dengan `PIPELINE_MODE=pola2` atau per proyek. Bawaan tetap Pola 1 |
 
 ## Arsitektur
@@ -351,6 +351,9 @@ Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model
 | `AMQP_URL` | `amqp://ocr:ocr@127.0.0.1:5673/` | RabbitMQ |
 | `WORKER_MAX_JOBS` | `1` | Halaman diproses sekaligus; GPU 2–4, CPU atau Mac 1 |
 | `PAGE_TIMEOUT_S` | `900` | Batas waktu satu halaman |
+| `LOCATE_FIELDS` | `1` | Cari letak isian di foto: langsung untuk halaman kuning dan merah, saat antrean kosong untuk yang lain; `0` mematikannya |
+| `LOCATE_TIMEOUT_S` | `180` | Batas waktu mencari letak isian satu halaman |
+| `LOCATE_MAX_TOKENS` | `4096` | Batas panjang jawaban model saat mencari letak |
 | `JOB_MAX_TRIES` | `3` | Percobaan untuk error dari halaman |
 | `RUNTIME_WAIT_H` | `24` | Lama menunggu server inferensi yang mati |
 | `RETRY_STEPS_S` | `30,60,120,300,600` | Langkah antrean tunda |
