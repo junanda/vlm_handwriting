@@ -119,7 +119,7 @@ async def run_page(s: Settings, pool, process, page_id: str, redelivered: bool =
     meta = envelope["document_metadata"]
     await pages.finish(pool, page_id, status=pages.DONE, gate=meta["review_gate"],
                        review_reasons=meta["review_reasons"], latency_s=envelope["quality"]["latency_s"],
-                       result=envelope)
+                       result=envelope, ocr_confidence=envelope["quality"].get("ocr_confidence"))
     await event("done", envelope["quality"]["latency_s"],
                 message=f"{GATE_NAMES[meta['review_gate']]}, {len(meta['review_reasons'])} hal perlu dicek")
     return Outcome(meta["review_gate"], prio)

@@ -51,7 +51,7 @@ def upload(client, profile="logbook_operasional", data=None, headers=HEADERS):
 
 # access
 
-@pytest.mark.parametrize("path", ["pages", f"pages/{uuid.uuid4()}/events", "overview", "stream", "health", "logs", "config"])
+@pytest.mark.parametrize("path", ["pages", f"pages/{uuid.uuid4()}/events", "overview", "stats", "stream", "health", "logs", "config"])
 async def test_every_endpoint_needs_login(client, path):
     assert (await client.get(f"/v1/admin/{path}")).status_code == 401
     assert (await upload(client)).status_code == 401

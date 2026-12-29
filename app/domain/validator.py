@@ -173,10 +173,10 @@ def diff_leaves(a, b, prefix="") -> list[str]:
         for i, (x, y) in enumerate(zip(a, b)):
             out += diff_leaves(x, y, f"{prefix}[{i}]")
         return out
-    return [] if _comparable(a) == _comparable(b) else [prefix]
+    return [] if comparable(a) == comparable(b) else [prefix]
 
 
-def _comparable(v) -> str | None:
+def comparable(v) -> str | None:
     if v is None:
         return None
     if isinstance(v, float) and v.is_integer():

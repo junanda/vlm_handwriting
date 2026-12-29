@@ -80,12 +80,13 @@ async def requeue(pool, page_id: str, error: str | None, error_count: int | None
 
 
 async def finish(pool, page_id: str, *, status: str, gate: str, error: str | None = None,
-                 review_reasons: list | None = None, latency_s: float | None = None, result: dict | None = None) -> None:
+                 review_reasons: list | None = None, latency_s: float | None = None, result: dict | None = None,
+                 ocr_confidence: float | None = None) -> None:
     await pool.execute(
         """UPDATE pages SET status = $2, gate = $3, error = $4, review_reasons = $5, latency_s = $6,
-                            result = $7, finished_at = now()
+                            result = $7, ocr_confidence = $8, finished_at = now()
            WHERE page_id = $1""",
-        page_id, status, gate, error, review_reasons or [], latency_s, result)
+        page_id, status, gate, error, review_reasons or [], latency_s, result, ocr_confidence)
 
 
 async def unpublished(pool, older_than: timedelta) -> list:
