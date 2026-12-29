@@ -1,0 +1,176 @@
+# Rencana: page Jenis dokumen
+
+Status: menunggu persetujuan. Belum ada kode aplikasi yang diubah.
+
+Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
+
+## 1. Tujuan
+
+Admin menambah jenis dokumen baru, misalnya invoice, dan memilih data yang diambil, dari dashboard. Tidak perlu menyunting file di server, mengubah kode, atau menambah tabel per jenis dokumen.
+
+**Selesai bila:** admin membuat "Invoice" di dashboard, mengujinya dengan satu foto, menyimpannya, lalu foto invoice diunggah, dibaca, dicek validator, dan diekspor tanpa restart.
+
+## 2. Keadaan sekarang
+
+| Bagian | Sekarang | Perlu diubah? |
+| :-- | :-- | :-- |
+| Hasil baca (`pages.result`, `pages.reviewed`) | Sudah JSONB, bentuknya mengikuti jenis dokumen | Tidak |
+| Formulir Tinjau, tabel Data, ekspor | Dibuat dari JSON Schema jenis dokumennya | Sedikit |
+| Definisi jenis dokumen | File `schemas/*.json`, dimuat sekali saat API dan worker mulai | Ya, pindah ke database |
+| Versi definisi | Tidak ada. Mengubah file ikut mengubah tampilan halaman lama | Ya |
+| Uang dan cek hitungan | Belum ada | Ya |
+
+## 3. Penyimpanan
+
+Satu tabel baru untuk **semua** jenis dokumen. Hasil baca tetap di `pages`.
+
+```sql
+CREATE TABLE document_types (
+    name        text        NOT NULL,            -- 'invoice'; sama dengan pages.profile
+    version     integer     NOT NULL,
+    definition  jsonb       NOT NULL,            -- isian, aturan, petunjuk
+    active      boolean     NOT NULL DEFAULT true,
+    created_by  text        NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (name, version)
+);
+ALTER TABLE pages ADD COLUMN profile_version integer;  -- versi yang dipakai saat dibaca
+```
+
+Setiap simpan menambah baris versi baru, sama seperti `model_config`. Versi terbaru yang berlaku.
+
+Contoh `definition`:
+
+```json
+{
+  "title": "Invoice",
+  "writing": "cetak",
+  "hint": "Halaman berisi invoice dari penjual.",
+  "head": [
+    {"key": "nomor_invoice", "label": "Nomor invoice", "type": "teks", "required": true},
+    {"key": "total", "label": "Total", "type": "uang", "required": true}
+  ],
+  "rows": [
+    {"key": "jumlah", "label": "Jumlah", "type": "angka", "required": true},
+    {"key": "harga_satuan", "label": "Harga satuan", "type": "uang", "required": true},
+    {"key": "total_baris", "label": "Total baris", "type": "uang", "required": true}
+  ],
+  "checks": [{"kind": "kali", "a": "jumlah", "b": "harga_satuan", "c": "total_baris"}]
+}
+```
+
+**Isian disimpan sebagai array, bukan sebagai JSON Schema.** JSONB tidak menjaga urutan kunci objek, padahal urutan isian menentukan urutan kolom di formulir dan ekspor, dan urutan model membaca. JSON Schema dibuat dari array ini oleh kode.
+
+## 4. Aturan
+
+1. **Halaman lama tidak berubah.** Setiap halaman ditampilkan, dicek, dan diekspor dengan versi yang dipakai saat dibaca. Halaman yang diantrekan ulang memakai versi terbaru.
+2. **Kunci dan jenis isian dikunci setelah disimpan.** Labelnya boleh diganti. Untuk mengganti jenisnya, hapus isian lalu buat yang baru, supaya satu kolom tidak berisi angka dan teks sekaligus.
+3. **Tidak ada hapus permanen.** Jenis yang tidak dipakai diarsipkan: hilang dari Unggah, tetapi halamannya tetap bisa dibuka. Foto yang telanjur menunggu di HP petugas tetap diterima.
+4. **Hanya admin** yang bisa membuat dan mengubah. Setiap perubahan dicatat di Audit.
+5. **Dua admin tidak saling menimpa.** Simpan ditolak bila versinya sudah berubah.
+6. **Batas:** 30 isian kepala dan 15 kolom, supaya jawaban model tidak terpotong. Angka ini perlu diuji dengan model asli.
+
+## 5. Jenis isian
+
+| Jenis | Disimpan sebagai | Diperiksa |
+| :-- | :-- | :-- |
+| Teks | teks | wajib |
+| Angka | angka | wajib, batas kecil dan besar |
+| Uang (Rp) | angka | wajib, format rupiah |
+| Tanggal | teks `YYYY-MM-DD` | tanggal yang benar |
+| Jam | teks `HH:MM` | jam yang benar |
+| Pilihan | teks | termasuk daftar; bisa hanya peringatan |
+| Kode berpola | teks | pola seperti `REG-9999` |
+| Ya atau tidak | boolean | tidak ada |
+| Daftar nama | array teks | tidak ada |
+| Tekanan darah | teks `120/80` | batas wajar, sudah ada |
+
+**Uang:** model diminta menulis nominal persis seperti di dokumen, lalu kode mengubah `1.500.000` menjadi `1500000`. Bila model langsung menulis angka, nominal itu bisa menjadi `1.5`.
+
+**Pola** ditulis dengan `9` dan `A`, bukan regex, supaya mudah dipakai dan tidak bisa membuat server macet.
+
+**Cek hitungan:** perkalian per baris, jumlah kolom, dan hitungan total. Selisih sampai Rp1 diterima. Yang tidak cocok ditandai sebagai pelanggaran aturan, jadi halamannya merah.
+
+## 6. Yang ditambah
+
+| Bagian | File | Isi |
+| :-- | :-- | :-- |
+| Aturan definisi | `app/domain/document_type.py` | Periksa definisi; ubah menjadi JSON Schema dan aturan validasi |
+| Database | `app/adapters/db/document_types.py` | Baca, simpan versi, arsipkan |
+| Layanan | `app/services/document_types.py` | Simpan dengan cek versi, uji, hak validator |
+| API | `app/entrypoints/admin_routes.py` | Endpoint di bawah |
+| Page | `web/dashboard/src/routes/jenis-dokumen/` | Daftar dan penyunting |
+| Tes | `tests/test_document_types.py`, Playwright | Lihat bagian 9 |
+
+| Endpoint (khusus admin) | Fungsi |
+| :-- | :-- |
+| `GET /v1/admin/document-types` | Daftar, jumlah halaman, versi |
+| `GET /v1/admin/document-types/{name}` | Definisi dan riwayat versi |
+| `POST /v1/admin/document-types` | Buat baru |
+| `POST /v1/admin/document-types/{name}/versions` | Simpan versi baru |
+| `POST /v1/admin/document-types/{name}/archive` | Arsipkan atau pakai lagi |
+| `POST /v1/admin/document-types/{name}/reviewers` | Atur validator yang boleh mengecek |
+| `POST /v1/admin/document-types/test`, `GET .../test/{id}` | Uji satu foto dengan definisi yang belum disimpan |
+
+Tindakan audit baru: `document_type_save`, `document_type_archive`, `document_type_test`, `document_type_reviewers`.
+
+## 7. Yang diubah
+
+| Bagian | Perubahan |
+| :-- | :-- |
+| `app/adapters/schema_registry.py` | File `schemas/*.json` menjadi isi awal. Yang belum ada di database dimasukkan sebagai versi 1 saat aplikasi mulai |
+| Pemakai `load_profiles` dan `get_profile`: `api.py`, `tus.py`, `review_routes.py`, `admin_routes.py`, `users_cli.py`, `monitor.py`, `retention.py` | Membaca dari database |
+| `worker.py`, `pipeline.py`, `locating.py` | Menerima definisi sebagai argumen; versinya dicatat saat halaman diambil |
+| `domain/normalize.py`, `domain/validator.py` | Uang dan cek hitungan |
+| `adapters/vlm.py` | Kalimat "tulisan tangan" di prompt mengikuti "Isi dokumen". Prompt tiga jenis lama tidak berubah |
+| `services/review.py`, `services/export.py` | Memakai versi milik halaman. CSV memuat gabungan kolom semua versi |
+| `config_tests` | Bisa memuat foto uji dan definisi, tanpa halaman |
+| Dashboard | Menu "Jenis dokumen" di Sistem; label dari definisi; "Jenis buku" menjadi "Jenis dokumen"; format rupiah di Tinjau dan Data |
+| Dokumentasi | `database.md`, `dashboard.md`, README, dan `prd-dashboard.md` yang sekarang menulis bahwa skema tidak diubah dari UI |
+
+Tidak berubah: aplikasi HP petugas (daftarnya sudah dari `/v1/profiles`), RabbitMQ, dan cara halaman diantrekan.
+
+## 8. Urutan kerja
+
+Satu commit atau lebih per tahap. Setiap tahap lolos semua tes sebelum lanjut.
+
+1. **Fondasi.** Tabel, isi awal dari file, versi per halaman, semua pemakai membaca dari database. Tampilan belum berubah.
+2. **Uang dan cek hitungan.** Aturan murni dengan tes, belum terlihat di dashboard.
+3. **API.** Buat, ubah, arsipkan, hak validator, audit.
+4. **Page Jenis dokumen.** Daftar, penyunting, pratinjau, sesuai desain.
+5. **Uji dengan foto.** Termasuk penghapusan foto uji setelah 7 hari.
+6. **Percobaan invoice** dengan model asli, lalu dokumentasi.
+
+## 9. Pengujian
+
+- Tiga jenis yang ada menghasilkan JSON Schema, aturan, dan prompt yang sama persis sebelum dan sesudah dipindah.
+- Halaman versi 1 tetap terbuka, bisa disetujui, dan diekspor setelah versi 2 disimpan.
+- Dua admin menyimpan bersamaan: satu ditolak.
+- Validator ditolak di semua endpoint baru, dan hanya melihat jenis dokumennya.
+- Rupiah: `1.500.000`, `Rp 1.500.000,-`, `1.500.000,50`, kosong, dan karakter yang tidak terbaca.
+- Playwright: buat jenis baru, unggah, tinjau, ekspor. Lebar 1440, 820, dan 375 px.
+
+## 10. Risiko
+
+| Risiko | Penanganan |
+| :-- | :-- |
+| Perpindahan mengubah hasil baca yang sudah baik | Tes kesamaan di atas; file lama tetap ada |
+| Worker versi lama tidak mengenal jenis baru | API dan worker dijalankan ulang bersama saat pemasangan |
+| Definisi yang kurang baik menurunkan mutu | Uji dulu; versi lama bisa dipakai lagi |
+| Mutu baca invoice belum diketahui | Tahap 6, perlu 2 atau 3 contoh dari pemilik proyek |
+
+## 11. Tidak termasuk
+
+- Unggah PDF. Invoice PDF perlu diubah menjadi gambar dulu.
+- Menggabungkan beberapa halaman menjadi satu dokumen.
+- Mengenali jenis dokumen otomatis. Pengunggah tetap memilihnya.
+- Lebih dari satu tabel di satu halaman.
+
+## 12. Yang perlu diputuskan
+
+| ID | Pertanyaan | Usulan |
+| :-- | :-- | :-- |
+| J1 | Nama page | "Jenis dokumen", karena invoice bukan buku |
+| J2 | Hak validator diatur di page ini? | Ya. Sekarang hanya bisa lewat perintah di server, jadi jenis baru tidak akan terlihat oleh validator |
+| J3 | Hitungan tidak cocok berarti merah atau kuning? | Merah, karena nominalnya hampir pasti salah baca atau salah tulis |
+| J4 | Unggah PDF ikut dikerjakan? | Tidak, di branch sendiri setelah ini |
