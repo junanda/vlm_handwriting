@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 4 selesai.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 5 selesai. Tahap 6 menunggu contoh invoice.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 

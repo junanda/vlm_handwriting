@@ -360,7 +360,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model
 | `SCHEDULE_WINDOW` | kosong | Jam proses, misalnya `19:00-06:00` |
 | `API_TOKEN` | kosong | Token bearer; wajib diisi di server |
 | `MAX_UPLOAD_MB` | `25` | Batas ukuran foto |
-| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto; upload tus yang belum selesai ada di `.tus/` di dalamnya |
+| `UPLOAD_DIR` | `uploads/pages` | Lokasi foto; upload tus yang belum selesai ada di `.tus/` di dalamnya, foto uji jenis dokumen di `.uji/` |
 | `TUS_EXPIRE_H` | `72` | Upload tus yang tidak selesai dihapus setelah sekian jam |
 | `REVIEW_SESSION_H` | `12` | Lama sesi login validator |
 | `REVIEW_SAMPLE_PCT` | `5` | Persentase halaman hijau yang ikut dicek |
@@ -372,7 +372,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model
 
 ## Menambah proyek baru
 
-Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat API atau worker dijalankan ulang. Setelah masuk, isi database yang dipakai: mengubah file yang sama tidak berpengaruh lagi. Setelah itu jenis dokumen diubah dan ditambah di dashboard, menu [Jenis dokumen](docs/dashboard.md#jenis-dokumen-admin), tanpa file dan tanpa menjalankan ulang apa pun. Uji dengan satu foto sebelum menyimpan masih dikerjakan, lihat [rencananya](docs/rencana-jenis-dokumen.md). File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode. File dengan aturan yang tidak dikenal `app/domain/document_type.py` ditolak saat mulai.
+Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat API atau worker dijalankan ulang. Setelah masuk, isi database yang dipakai: mengubah file yang sama tidak berpengaruh lagi. Setelah itu jenis dokumen diubah dan ditambah di dashboard, menu [Jenis dokumen](docs/dashboard.md#jenis-dokumen-admin), tanpa file dan tanpa menjalankan ulang apa pun. File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode. File dengan aturan yang tidak dikenal `app/domain/document_type.py` ditolak saat mulai.
 
 ## Struktur
 

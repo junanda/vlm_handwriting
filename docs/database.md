@@ -202,13 +202,16 @@ Saat API, worker, atau perintah di server mulai, file `schemas/*.json` yang jeni
 
 ## `config_tests`
 
-Uji pengaturan pada satu halaman yang sudah ada. Hanya satu uji yang boleh berjalan. Isinya memuat isi halaman, jadi job retensi menghapusnya setelah 7 hari.
+Uji pengaturan model pada satu halaman yang sudah ada, atau uji jenis dokumen yang belum disimpan pada foto yang dikirim khusus untuk itu. Hanya satu uji yang boleh berjalan. Isinya memuat isi halaman, jadi job retensi menghapus baris ini dan foto ujinya setelah 7 hari.
 
 | Kolom | Tipe | Isi |
 | :-- | :-- | :-- |
 | `test_id` | uuid | Kunci utama |
-| `page_id` | uuid | Halaman yang dibaca ulang. Baris `pages`-nya tidak berubah |
-| `settings` | jsonb | Pengaturan yang diuji |
+| `page_id` | uuid | Halaman yang dibaca ulang. Baris `pages`-nya tidak berubah. Kosong pada uji jenis dokumen |
+| `settings` | jsonb | Pengaturan yang diuji. `{}` pada uji jenis dokumen, yang memakai pengaturan yang berlaku |
+| `type_name` | text | Uji jenis dokumen: namanya, atau nama yang akan dipakai |
+| `definition` | jsonb | Uji jenis dokumen: definisinya, bentuknya sama dengan `document_types.definition` |
+| `path` | text | Uji jenis dokumen: letak fotonya, di `.uji/` dalam `UPLOAD_DIR` |
 | `status` | text | `queued`, `running`, `done`, `failed` |
 | `result` | jsonb | Hasil baca, bentuknya sama dengan `pages.result` |
 | `error` | text | Alasan gagal |
@@ -252,7 +255,7 @@ Siapa melakukan apa. Trigger menolak UPDATE dan DELETE, dan tiap baris membawa h
 | `prev_hash` | text | Hash baris sebelumnya |
 | `hash` | text | SHA-256 dari `prev_hash` dan isi baris ini |
 
-Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `requeue`, `export`, `config_change`, `config_test`, `document_type_save`, `document_type_archive`, `document_type_reviewers`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
+Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `requeue`, `export`, `config_change`, `config_test`, `document_type_save`, `document_type_archive`, `document_type_reviewers`, `document_type_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
 
 ## Trigger
 
