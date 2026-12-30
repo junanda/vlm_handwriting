@@ -56,7 +56,7 @@ Semua bagian di diagram sudah dikodekan dan diuji di Mac. Uji di perangkat lapan
 | Warna | Arti | Tindakan |
 | :-- | :-- | :-- |
 | Hijau | Tidak ada error validasi | Diterima otomatis; ambil sampel 5% untuk audit |
-| Kuning | Hanya kata atau kolom yang ragu, atau dua pembacaan berbeda | Reviewer mengoreksi bagian yang disorot |
+| Kuning | Hanya kata atau kolom yang ragu, tabel wajib yang tidak terbaca, atau dua pembacaan berbeda | Reviewer mengoreksi bagian yang disorot |
 | Merah | Aturan proyek atau skema gagal, output terpotong atau berulang, lewat batas waktu | Review penuh atau foto ulang |
 
 ### Antrean dan kegagalan

@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 5 selesai. Tahap 6 menunggu contoh invoice.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 5 selesai. Tahap 6 sudah diuji dengan model asli (bagian 13), dan masih perlu invoice Indonesia yang asli.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
@@ -158,7 +158,7 @@ Satu commit atau lebih per tahap. Setiap tahap lolos semua tes sebelum lanjut.
 | Perpindahan mengubah hasil baca yang sudah baik | Tes kesamaan di atas; file lama tetap ada |
 | Worker versi lama tidak mengenal jenis baru | API dan worker dijalankan ulang bersama saat pemasangan |
 | Definisi yang kurang baik menurunkan mutu | Uji dulu; versi lama bisa dipakai lagi |
-| Mutu baca invoice belum diketahui | Tahap 6, perlu 2 atau 3 contoh dari pemilik proyek |
+| Mutu baca foto invoice Indonesia belum diketahui | Hasil sementara di bagian 13; perlu 2 atau 3 contoh dari pemilik proyek |
 
 ## 11. Tidak termasuk
 
@@ -175,3 +175,27 @@ Satu commit atau lebih per tahap. Setiap tahap lolos semua tes sebelum lanjut.
 | J2 | Hak validator diatur di page ini? | Ya. Sekarang hanya bisa lewat perintah di server, jadi jenis baru tidak akan terlihat oleh validator |
 | J3 | Hitungan tidak cocok berarti merah atau kuning? | Merah, karena nominalnya hampir pasti salah baca atau salah tulis |
 | J4 | Unggah PDF ikut dikerjakan? | Tidak, di branch sendiri setelah ini |
+
+## 13. Hasil percobaan dengan model asli
+
+Diuji 30 Desember 2026 dengan Qwen3-VL-4B-Instruct-4bit di Mac, Pola 1, dan contoh "Invoice" dari dashboard. Cara mengulang: `uv run python scripts/eval_invoice.py`. Gambarnya tidak ada di repo karena lisensinya tidak jelas.
+
+| Kelompok | Sebelum | Sesudah perbaikan |
+| :-- | --: | --: |
+| 3 invoice rupiah tiruan | 92 dari 92 isian | 92 dari 92 |
+| 10 foto nota Malaysia, termasuk pajak | 106 dari 156 | 131 dari 156 |
+| 14 struk belanja luar negeri | 54 dari 172 | 106 dari 172 |
+
+Di 10 foto itu, tanggal, penjual, pajak, dan total benar semua, dan nomor invoice 9 dari 10. Yang lemah adalah tabel: total baris benar 12 dari 24, antara lain karena kode pajak yang menempel (`15.00 SR`) dikosongkan dan ditandai, tidak ditebak. Tidak ada halaman yang salah baca tetapi hijau.
+
+Yang diubah karena percobaan ini:
+
+- Jawaban model yang terpotong tidak lagi dibuang semua. Bagian yang utuh dipakai, dan halamannya tetap merah. Mengubah suhu, penalti pengulangan, atau ukuran gambar tidak mencegahnya dengan andal.
+- Halaman yang tabelnya tidak terbaca menjadi kuning kalau jenis dokumennya punya kolom wajib. Sebelumnya bisa hijau.
+- Petunjuk di contoh "Invoice" menjelaskan apa yang masuk tabel dan arti jumlah, harga satuan, dan total baris.
+
+Batasnya:
+
+- Angka rupiah berasal dari gambar buatan komputer yang bersih. Ketepatan pada foto sungguhan belum diketahui.
+- Petunjuk dan perbaikan dipilih setelah melihat hasil gambar yang sama, dan jawabannya diketik dari gambar tanpa diperiksa orang kedua. Angka "sesudah" bisa sedikit terlalu bagus.
+- Cek hitungan contoh "Invoice" menganggap pajak ditambahkan di atas subtotal. Nota yang harganya sudah termasuk pajak menjadi merah walau terbaca benar.

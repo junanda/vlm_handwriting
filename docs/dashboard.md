@@ -163,7 +163,7 @@ Menentukan dokumen apa saja yang bisa dibaca, dan data yang diambil dari masing-
 1. **Tambah jenis dokumen**, lalu pilih mulai dari kosong, contoh Invoice, atau salinan jenis yang ada.
 2. Atur **Isian kepala** (muncul sekali di setiap halaman) dan **Kolom tabel** (berulang di setiap baris). Pratinjau menunjukkan bentuk lembar dan data yang disimpan.
 3. Bila perlu, tambahkan **Cek hitungan**. Halaman yang hitungannya tidak cocok menjadi merah.
-4. **Uji dengan satu foto** membaca foto dengan isian yang belum disimpan. Foto dan hasilnya tidak masuk ke Data, dan dihapus setelah 7 hari oleh job retensi. Uji ini memakai pengaturan model yang berlaku, dan hanya satu uji yang bisa berjalan, termasuk uji di menu Model.
+4. **Uji dengan satu foto** membaca foto dengan isian yang belum disimpan. Foto dan hasilnya tidak masuk ke Data, dan dihapus setelah 7 hari oleh job retensi. Uji ini memakai pengaturan model yang berlaku, dan hanya satu uji yang bisa berjalan, termasuk uji di menu Model. Bila baris total ikut masuk tabel atau kolomnya tertukar, perjelas **Petunjuk untuk model**; contoh Invoice menunjukkan caranya.
 5. Centang validator yang boleh mengecek, lalu simpan. Jenis itu langsung bisa dipilih di Unggah.
 
 Yang perlu diketahui:
