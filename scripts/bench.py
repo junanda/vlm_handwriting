@@ -88,7 +88,7 @@ def _row(name: str, size: int, it: dict, calls: list[CallResult], extra: dict | 
     report = validate(data, it["profile"], final.mean_token_prob) if data is not None else None
     row = {
         "variant": name, "size": size, "id": it["id"], "profile": it["profile"]["profile_name"],
-        "json_valid": final.data is not None,
+        "json_valid": final.data is not None and final.finish_reason != "length",
         "schema_valid": report is not None and not any(i.message.startswith("skema:") for i in report.issues),
         "needs_review": report.needs_human_review if report else True,
         "review_reasons": report.review_reasons if report else [final.error],

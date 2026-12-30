@@ -27,6 +27,11 @@ def sha256_file(path: str) -> str:
     return h.hexdigest()
 
 
+def _needs_rows(profile: dict) -> bool:
+    return any(r["path"].startswith("extracted_records[]") and (r["rule"] == "required" or r.get("required"))
+               for r in profile.get("validation_rules", []))
+
+
 def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallResult], model: str,
                    extra_issues: list[Issue] | None = None, pipeline: str = "pola1",
                    ocr_text: str | None = None, ocr_quality: dict | None = None,
@@ -36,6 +41,10 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
     mean_prob = primary.mean_token_prob if primary else None
     report = validate(data, profile, mean_prob, unread={i.path for i in unread or []})
     report.issues.extend([*(unread or []), *(extra_issues or [])])
+    # Rules on rows say nothing when there are no rows, and a missed table must not pass as green. Only a doubt about the
+    # reading: a reviewer may approve a page without rows.
+    if primary and primary.data is not None and not data.get("extracted_records") and _needs_rows(profile):
+        report.issues.append(Issue("extracted_records", "tidak ada baris tabel yang terbaca", kind="doubt"))
     for c in calls:
         if c.error:
             report.issues.append(Issue("(proses)", c.error, kind="process"))
@@ -111,7 +120,7 @@ def pola1(image_path: str, profile: dict, s: Settings, make_reader: MakeReader,
     data = normalize(first.data, profile)
     unread = read_amounts(data, profile)
     calls, extra = [first], list(extra or [])
-    if profile.get("self_consistency") and first.data is not None:
+    if profile.get("self_consistency") and first.data is not None and not first.error:
         second = _noted(note, "compare", client.extract_vlm(image_path, profile, max_side=int(s.img_max_side * 0.8)))
         calls.append(second)
         if second.data is not None:
@@ -174,7 +183,7 @@ def pola2(image_path: str, profile: dict, s: Settings, make_reader: MakeReader, 
     unread = read_amounts(data, profile)
     ocr_quality = {"ocr_confidence": round(sum(p for _, p in words) / len(words), 4) if words else None,
                    "ocr_doubts": len(extra)}  # fields holding a word under the limit
-    if profile.get("self_consistency") and mapped.data is not None:
+    if profile.get("self_consistency") and mapped.data is not None and not mapped.error:
         direct = _noted(note, "compare", client.extract_vlm(image_path, profile))
         calls.append(direct)
         if direct.data is not None:

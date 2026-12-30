@@ -28,7 +28,7 @@ def to_amount(value) -> int | float | None:
     if not m:
         return None
     whole = int(re.sub(r"\D", "", m[1]))
-    amount = whole + int(m[2]) / 100 if m[2] and int(m[2]) else whole
+    amount = round(whole + int(m[2]) / 100, 2) if m[2] and int(m[2]) else whole
     return -amount if negative else amount
 
 

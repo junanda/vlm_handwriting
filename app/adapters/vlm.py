@@ -91,6 +91,37 @@ def parse_json(text: str) -> dict:
     return json.loads(text[start : end + 1])
 
 
+def parse_cut_json(text: str) -> dict | None:
+    """What was finished in an answer that was cut off: everything up to the last closed object. In a loop the model
+    keeps adding rows, so those at the end that are empty or were there before are dropped. None when nothing was finished."""
+    open_, cut, in_string, escaped = [], None, False, False
+    start = text.find("{")
+    for i, c in enumerate(text[start:] if start >= 0 else ""):
+        if in_string:
+            in_string, escaped = escaped or c != '"', c == "\\" and not escaped
+        elif c == '"':
+            in_string = True
+        elif c in "{[":
+            open_.append("}" if c == "{" else "]")
+        elif c in "}]" and open_:
+            open_.pop()
+            if c == "}":
+                cut = i + 1, "".join(reversed(open_))
+    if cut is None:
+        return None
+    try:
+        data = json.loads(text[start : start + cut[0]] + cut[1])
+    except json.JSONDecodeError:
+        return None
+    rows = data.get("extracted_records")
+    if isinstance(rows, list):
+        def blank(row) -> bool:
+            return isinstance(row, dict) and all(v in (None, "") for k, v in row.items() if k != "field_flags")
+        while rows and (blank(rows[-1]) or rows[-1] in rows[:-1]):
+            rows.pop()
+    return data
+
+
 def looks_like_loop(text: str, tail: int = 800, min_repeats: int = 4, min_span: int = 120) -> bool:
     """True when the output ends in the same chunk repeated over and over (repetition loop, seen on
     dense pages with all three Fase 0 models). Dot/dash leaders are ignored: the unit must hold text."""
@@ -153,6 +184,8 @@ class VLMClient:
             try:
                 result.data = parse_json(content)
             except json.JSONDecodeError as e:
+                if choice.finish_reason == "length":
+                    result.data = parse_cut_json(content)  # the error stays, so the page is red
                 result.error = result.error or f"invalid JSON: {e}"
         return result
 

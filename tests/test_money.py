@@ -180,3 +180,7 @@ async def test_an_invoice_type_from_the_database(pool):
     stored = (await document_types.latest(pool))["invoice"]
     assert stored == PROFILE | {"active": True}
     assert json.dumps(reading_schema(stored)) == json.dumps(reading_schema(PROFILE))  # also in the same order
+
+
+def test_cents_are_exact():
+    assert to_amount("2,97") == 2.97 and to_amount("$2.97") is None and to_amount("1.500.000,29") == 1500000.29

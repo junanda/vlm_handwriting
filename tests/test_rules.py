@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 
 from app.adapters.broker import retry_step
-from app.adapters.vlm import looks_like_loop
+from app.adapters.vlm import looks_like_loop, parse_cut_json
 from app.domain.jobs import in_window, next_window_start, parse_window, retry_delay_s
 from app.domain.validator import Issue, diff_leaves, review_gate
 
@@ -50,3 +50,16 @@ def test_loop_detector():
 def test_two_readings_compared(a, b, same):
     row = lambda v: {"extracted_records": [{"nilai": v}]}  # noqa: E731
     assert diff_leaves(row(a), row(b)) == ([] if same else ["extracted_records[0].nilai"])
+
+
+def test_a_cut_answer_keeps_what_was_finished():
+    row, blank = '{"barang": "Kertas \\"A4\\" {", "harga": "5.000", "field_flags": []}', '{"barang": null, "harga": null, "field_flags": ["?"]}'
+    start = '{"header_context": {"total": "5.000"}, "extracted_records": ['
+    kept = {"barang": 'Kertas "A4" {', "harga": "5.000", "field_flags": []}
+    assert parse_cut_json(start + ", ".join([row, *[blank] * 9]) + ', {"barang": nul') == {
+        "header_context": {"total": "5.000"}, "extracted_records": [kept]}
+    assert parse_cut_json(start + ", ".join([row] * 5) + ', {"bar')["extracted_records"] == [kept]
+    other = row.replace("Kertas", "Map")
+    assert len(parse_cut_json(start + ", ".join([row, other] * 9) + ', {"bar')["extracted_records"]) == 2
+    assert parse_cut_json(start) == {"header_context": {"total": "5.000"}}
+    assert parse_cut_json('{"header_context": {"total": "5.0') is None and parse_cut_json("") is None

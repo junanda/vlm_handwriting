@@ -219,3 +219,18 @@ def test_vlm_client_speaks_the_openai_api(tmp_path):
     assert sent["messages"][1]["content"][0]["image_url"]["url"].startswith("data:image/jpeg;base64,")
     assert env["document_metadata"]["review_gate"] == "green" and env["quality"]["completion_tokens"] == 7
     assert env["extracted_records"][0]["aktivitas_atau_temuan"] == "Cek trafo"
+
+
+def test_a_cut_answer_fills_the_form_but_stays_red(fake):
+    s, img = fake
+    FakeClient.script = {"vlm": dataclasses.replace(ok(LOGBOOK), finish_reason="length", error="output berulang")}
+    env = pipeline.process_page(img, get_profile("logbook_operasional") | {"pipeline": "pola1"}, s, make_reader=FakeClient)
+    assert env["header_context"]["petugas_piket"] == "Budi" and env["document_metadata"]["review_gate"] == "red"
+
+
+def test_a_missed_table_is_not_green(fake):
+    s, img = fake
+    FakeClient.script = {"vlm": ok(LOGBOOK | {"extracted_records": []})}
+    env = pipeline.process_page(img, get_profile("logbook_operasional") | {"pipeline": "pola1"}, s, make_reader=FakeClient)
+    assert env["document_metadata"]["review_gate"] == "yellow"
+    assert env["document_metadata"]["review_reasons"] == ["extracted_records: tidak ada baris tabel yang terbaca"]
