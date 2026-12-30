@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 3 selesai.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 4 selesai.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
@@ -110,6 +110,7 @@ Contoh `definition`:
 | `POST /v1/admin/document-types/{name}/versions` | Simpan versi baru. Isian yang salah dijawab per isian: `{"path": "rows[2].mask", "message"}` |
 | `POST /v1/admin/document-types/{name}/archive` | Arsipkan atau pakai lagi |
 | `POST /v1/admin/document-types/{name}/reviewers` | Atur validator yang boleh mengecek |
+| `GET /v1/admin/validators` | Nama validator aktif, untuk dipilih saat membuat jenis baru |
 | `POST /v1/admin/document-types/test`, `GET .../test/{id}` | Uji satu foto dengan definisi yang belum disimpan |
 
 Tindakan audit baru: `document_type_save`, `document_type_archive`, `document_type_test`, `document_type_reviewers`.

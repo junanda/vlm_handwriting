@@ -13,8 +13,8 @@ sudo ocr-admin users add rina --projects catatan_kesehatan,logbook_operasional
 
 | Menu | Validator | Admin |
 | :-- | :-- | :-- |
-| Dashboard, Data, Unggah, Tinjau | Hanya jenis buku miliknya | Semua jenis buku |
-| Kondisi sistem, Proses, Model | Tidak | Ya |
+| Dashboard, Data, Unggah, Tinjau | Hanya jenis dokumen miliknya | Semua jenis dokumen |
+| Kondisi sistem, Proses, Model, Jenis dokumen, Audit | Tidak | Ya |
 
 Sesi berakhir setelah 12 jam (`REVIEW_SESSION_H`). Lima kali salah password mengunci akun selama 15 menit.
 
@@ -58,15 +58,15 @@ Admin juga melihat kondisi sistem, dengan masalah di urutan teratas. Rinciannya 
 ### Pemberitahuan
 
 - **Angka di menu Tinjau dan judul tab** selalu menunjukkan jumlah halaman yang perlu dicek.
-- **Pesan di pojok kanan bawah** muncul saat ada halaman baru yang perlu dicek. Halaman yang berdekatan digabung menjadi satu pesan, dan halaman yang masuk saat sambungan putus ikut dihitung. Validator hanya diberi tahu tentang jenis bukunya.
-- **Notifikasi browser** muncul saat Anda sedang membuka tab atau aplikasi lain. Tekan lonceng di Dashboard, lalu **Nyalakan notifikasi**; pengaturan ini berlaku per browser. Isinya hanya jumlah dan jenis buku, paling sering sekali per menit. Tab dashboard harus tetap terbuka, dan alamatnya harus HTTPS atau `127.0.0.1`. Chrome di Android tidak mendukungnya.
+- **Pesan di pojok kanan bawah** muncul saat ada halaman baru yang perlu dicek. Halaman yang berdekatan digabung menjadi satu pesan, dan halaman yang masuk saat sambungan putus ikut dihitung. Validator hanya diberi tahu tentang jenis dokumennya.
+- **Notifikasi browser** muncul saat Anda sedang membuka tab atau aplikasi lain. Tekan lonceng di Dashboard, lalu **Nyalakan notifikasi**; pengaturan ini berlaku per browser. Isinya hanya jumlah dan jenis dokumen, paling sering sekali per menit. Tab dashboard harus tetap terbuka, dan alamatnya harus HTTPS atau `127.0.0.1`. Chrome di Android tidak mendukungnya.
 - **Peringatan admin** muncul di semua menu bila server model atau RabbitMQ tidak menjawab, tidak ada worker, antrean tidak bergerak, atau penyimpanan hampir penuh. Pemeriksaannya setiap 30 detik, dan masalah harus terlihat dua kali berturut-turut. "Tidak bergerak" berarti ada halaman menunggu tetapi tidak ada yang dibaca selama 15 menit di dalam jadwal proses.
 
 Selama menu Tinjau terbuka, pesan di pojok tidak muncul karena antreannya sudah memperbarui diri sendiri.
 
 ### Tinjau
 
-1. Pilih halaman di antrean, atau tekan **Mulai dari yang teratas**. Halaman prioritas ada paling atas. Antrean bisa disaring menurut hasil dan jenis buku; **Sudah** berisi halaman yang sudah diputuskan.
+1. Pilih halaman di antrean, atau tekan **Mulai dari yang teratas**. Halaman prioritas ada paling atas. Antrean bisa disaring menurut hasil dan jenis dokumen; **Sudah** berisi halaman yang sudah diputuskan.
 2. Cocokkan isian dengan foto. Kuning berarti model ragu, merah berarti melanggar aturan; alasannya ada di bawah isian. Aturan dicek ulang setiap kali isian berubah. Baris bisa ditambah atau dihapus.
 3. Tekan **Setujui** (Ctrl+Enter, atau Cmd+Enter di Mac). Halaman berikutnya langsung terbuka. Bila masih ada isian yang melanggar aturan, perbaiki, atau tekan **Sudah sesuai foto, setujui**.
 
@@ -104,8 +104,8 @@ Fotonya juga memakai kotak: tekan nama isian untuk melihat letaknya di foto, ata
 
 **Unduh CSV** dan **Unduh JSON** mengambil semua halaman yang cocok dengan saringan, bukan hanya yang terlihat di layar. Validator hanya mendapat data proyeknya sendiri.
 
-- **CSV** untuk Excel berpengaturan Indonesia: pemisah titik koma, desimal koma, satu baris per baris di buku. Kolom tiap jenis buku berbeda, jadi pilih satu jenis buku dulu. Waktu memakai jam server.
-- **JSON** untuk program lain: data seperti tersimpan di database, dan boleh memuat beberapa jenis buku.
+- **CSV** untuk Excel berpengaturan Indonesia: pemisah titik koma, desimal koma, satu baris per baris di buku. Kolom tiap jenis dokumen berbeda, jadi pilih satu jenis dokumen dulu. Waktu memakai jam server.
+- **JSON** untuk program lain: data seperti tersimpan di database, dan boleh memuat beberapa jenis dokumen.
 - Halaman yang sudah disetujui berisi hasil koreksi, yang lain berisi bacaan model. Kolom **Sumber data** dan **Tinjauan** membedakannya. Untuk data yang sudah dicek saja, pilih Tinjauan "Disetujui".
 - Halaman yang belum punya hasil baca tidak ikut; jumlahnya ditulis setelah unduhan.
 - Isian yang bisa terbaca Excel sebagai rumus (misalnya diawali `=`) diberi tanda petik `'` di depannya.
@@ -117,11 +117,11 @@ Menu ini hanya untuk melihat. Untuk mengoreksi, tekan **Tinjau dan koreksi**.
 
 ### Unggah
 
-1. Pilih jenis buku. Pilihan yang salah membuat halaman dibaca dengan isian yang salah.
+1. Pilih jenis dokumen. Pilihan yang salah membuat halaman dibaca dengan isian yang salah.
 2. Seret foto ke kotak, atau tekan **Pilih foto**. Foto langsung dikirim, tiga sekaligus.
 3. Status tiap berkas berubah sendiri sampai selesai dibaca.
 
-Format yang diterima: JPEG, PNG, HEIC, dan WebP, paling besar 25 MB (`MAX_UPLOAD_MB`). Berkas yang gagal karena jaringan bisa diulang. Berkas yang ditolak server, misalnya PDF, tidak bisa. Foto yang sama untuk jenis buku yang sama tidak diproses dua kali; tautannya membuka halaman lama.
+Format yang diterima: JPEG, PNG, HEIC, dan WebP, paling besar 25 MB (`MAX_UPLOAD_MB`). Berkas yang gagal karena jaringan bisa diulang. Berkas yang ditolak server, misalnya PDF, tidak bisa. Foto yang sama untuk jenis dokumen yang sama tidak diproses dua kali; tautannya membuka halaman lama.
 
 Jangan tutup tab sebelum semua foto terkirim. Pindah menu tidak masalah.
 
@@ -156,9 +156,28 @@ Yang perlu diketahui:
 - `OCR_PROMPT` hanya diatur di server dan bawaannya ditulis untuk GLM-OCR. Ganti juga bila memakai model OCR lain.
 - Cara baca yang ditulis di skema sebuah buku tetap menang atas pengaturan ini.
 
+### Jenis dokumen (admin)
+
+Menentukan dokumen apa saja yang bisa dibaca, dan data yang diambil dari masing-masing.
+
+1. **Tambah jenis dokumen**, lalu pilih mulai dari kosong, contoh Invoice, atau salinan jenis yang ada.
+2. Atur **Isian kepala** (muncul sekali di setiap halaman) dan **Kolom tabel** (berulang di setiap baris). Pratinjau menunjukkan bentuk lembar dan data yang disimpan.
+3. Bila perlu, tambahkan **Cek hitungan**. Halaman yang hitungannya tidak cocok menjadi merah.
+4. Centang validator yang boleh mengecek, lalu simpan. Jenis itu langsung bisa dipilih di Unggah.
+
+Yang perlu diketahui:
+
+- Setiap simpan membuat versi baru. Halaman yang sudah dibaca tetap ditampilkan dan dicek dengan versi saat dibaca.
+- Nama isian boleh diganti kapan saja. Jenis isian yang sudah disimpan dikunci; untuk menggantinya, hapus isian itu lalu buat yang baru. Data lamanya tidak hilang, dan di CSV keduanya menjadi dua kolom.
+- **Muat isinya** di Riwayat versi memuat versi lama ke formulir. Versi itu berlaku setelah disimpan.
+- **Arsipkan** menyembunyikan jenis dari Unggah. Halaman dan datanya tetap ada.
+- Paling banyak 30 isian kepala dan 15 kolom tabel.
+- Bila admin lain lebih dulu menyimpan, simpanan Anda ditolak dan ketikan Anda tetap ada sampai formulir dimuat ulang.
+- Isian uang di Tinjau menerima `55.000` atau `55000`. Isian angka memakai koma untuk desimal, dan titik juga dibaca sebagai desimal.
+
 ### Audit (admin)
 
-Siapa melakukan apa dan kapan: login, membuka halaman, keputusan, ekspor, perubahan pengaturan model dan akun, penghapusan foto, dan keadaan jam server. Terbaru di atas, 15 catatan per halaman, bisa disaring menurut pengguna, tindakan, tanggal, dan ID halaman. Saringan tersimpan di alamat halaman.
+Siapa melakukan apa dan kapan: login, membuka halaman, keputusan, ekspor, perubahan pengaturan model, jenis dokumen, dan akun, penghapusan foto, dan keadaan jam server. Terbaru di atas, 15 catatan per halaman, bisa disaring menurut pengguna, tindakan, tanggal, dan ID halaman. Saringan tersimpan di alamat halaman.
 
 - Yang tercatat hanya nama isian yang diubah, bukan isinya.
 - Untuk login yang gagal, nama yang diketik hanya tampil kalau akunnya ada. Orang kadang mengetik password di kolom nama.
@@ -201,6 +220,9 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `routes/tinjau/`, `lib/Check.svelte`, `lib/Field.svelte` | Layar Tinjau: antrean, satu halaman, satu isian |
 | `lib/draft.svelte.ts` | Isian yang sedang dikoreksi, sorotannya, dan kotaknya |
 | `lib/boxes.ts` | Letak isian dari API menjadi kotak |
+| `routes/jenis-dokumen/`, `lib/TypeEditor.svelte`, `lib/TypePreview.svelte` | Daftar, formulir, dan pratinjau jenis dokumen |
+| `lib/doctype.ts` | Formulir jenis dokumen menjadi definisi untuk API, contoh Invoice, dan isi pratinjau |
+| `lib/money.ts` | Rupiah; aturan bacanya sama dengan `app/domain/money.py` |
 | `lib/Photo.svelte` | Foto dengan zoom, geser, putar, dan kotak |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |
 | `lib/types.ts` | Bentuk jawaban API. Ditulis tangan: ubah bersama endpoint-nya |
@@ -208,7 +230,7 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 
 **Kotak di foto.** Setelah hasil baca tersimpan, worker meminta model menyebut semua tulisan di foto beserta letaknya (`app/services/locating.py`), lalu mencocokkannya ke isian (`app/domain/location.py`). Halaman kuning dan merah dikerjakan langsung; sisanya oleh `Worker.catch_up` saat antrean kosong dan masih dalam `SCHEDULE_WINDOW`, satu halaman setiap kali. Satu halaman dicoba paling banyak tiga kali; server model yang mati tidak dihitung. Kegagalan hanya tercatat sebagai peringatan di log. Ketepatannya diukur dengan `scripts/eval_boxes.py`; hasilnya ada di [PRD bagian 6](prd-dashboard.md#6-bounding-box).
 
-**Pembaruan langsung.** Trigger `pages_notify` mengirim perubahan lewat `NOTIFY`, API meneruskannya ke browser lewat `GET /v1/admin/stream`. Isinya hanya ID, jenis buku, dan status; browser lalu mengambil data terbaru lewat API biasa. Setelah sambungan pulih, semua angka diambil ulang karena perubahan selama putus tidak dikirim lagi.
+**Pembaruan langsung.** Trigger `pages_notify` mengirim perubahan lewat `NOTIFY`, API meneruskannya ke browser lewat `GET /v1/admin/stream`. Isinya hanya ID, jenis dokumen, dan status; browser lalu mengambil data terbaru lewat API biasa. Setelah sambungan pulih, semua angka diambil ulang karena perubahan selama putus tidak dikirim lagi.
 
 **Menambah menu.** Buat `routes/nama/+page.svelte`, lalu tambahkan tautannya di `lib/Side.svelte`. Izin wajib diperiksa di endpoint (`app/entrypoints/admin_routes.py`); menyembunyikan menu saja tidak cukup.
 
