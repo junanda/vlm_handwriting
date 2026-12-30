@@ -178,6 +178,10 @@ export interface PageDetail {
 	profile: {
 		name: string;
 		project_name: string;
+		/** Name of a field per path ("extracted_records[].jumlah"); empty for a type that never got names. */
+		labels?: Record<string, string>;
+		/** Paths of the fields that hold an amount of money. */
+		money_fields?: string[];
 		output_schema: {
 			properties: { document_type: FieldSchema; page_number_detected: FieldSchema; header_context?: { properties?: Properties }; extracted_records: { items: { properties: Properties } } };
 		};
@@ -241,4 +245,60 @@ export interface ConfigTrial {
 	error: string | null;
 	settings: ModelValues;
 	result: { data: PageData; gate: Gate; issues: Issue[]; latency_s: number } | null;
+}
+
+/** What a field of a document type holds; app/domain/document_type.py explains each. */
+export type FieldKind = 'teks' | 'angka' | 'uang' | 'tanggal' | 'jam' | 'pilihan' | 'kode' | 'yatidak' | 'daftar' | 'tekanan';
+export type Writing = 'tangan' | 'cetak' | 'campuran';
+
+export interface TypeField {
+	key?: string;
+	label: string;
+	type: FieldKind;
+	required: boolean;
+	options?: string[];
+	outside?: 'error' | 'warning' | 'schema';
+	min?: number;
+	max?: number;
+	mask?: string;
+}
+export interface TypeCheck {
+	kind: 'kali' | 'jumlah' | 'total';
+	a?: string;
+	b?: string;
+	c?: string;
+	d?: string;
+}
+export interface TypeDefinition {
+	title: string;
+	writing: Writing;
+	hint: string;
+	head: TypeField[];
+	rows: TypeField[];
+	checks: TypeCheck[];
+}
+export interface TypeRow {
+	name: string;
+	title: string;
+	version: number;
+	active: boolean;
+	pages: number;
+	/** Number of fields. */
+	head: number;
+	rows: number;
+}
+export interface TypeView {
+	name: string;
+	version: number;
+	latest: number;
+	active: boolean;
+	pages: number;
+	definition: TypeDefinition;
+	reviewers: { username: string; allowed: boolean }[];
+	history: { version: number; at: string; by: string; active: boolean }[];
+}
+/** `path` is a place in the definition: "title", "rows[2].mask", "checks[0]". */
+export interface TypeError {
+	path: string;
+	message: string;
 }

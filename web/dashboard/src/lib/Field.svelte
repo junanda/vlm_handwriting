@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { label } from './diff';
+	import { amountText, readAmount } from './money';
 	import { has, type Draft, type Spec } from './draft.svelte';
 
 	/** One editable value of a page. */
@@ -13,7 +14,8 @@
 	const list = $derived(has(s, 'array'));
 	const options = $derived(s.enum ?? (has(s, 'boolean') ? ['true', 'false'] : undefined));
 
-	const format = (v: unknown) => (v === null || v === undefined ? '' : Array.isArray(v) ? v.join('\n') : String(v));
+	const format = (v: unknown) =>
+		spec.money && typeof v === 'number' ? amountText(v) : (v === null || v === undefined ? '' : Array.isArray(v) ? v.join('\n') : String(v));
 	// What is typed stays as typed ("7," on the way to "7,5"); the draft gets the parsed value.
 	let text = $state(untrack(() => format(draft.values[place])));
 	const wide = untrack(() => list || text.length > 28);
@@ -23,6 +25,7 @@
 		const v = raw.trim();
 		if (!v) return has(s, 'null') || s.enum ? null : '';
 		if (has(s, 'boolean')) return v === 'true';
+		if (spec.money) return readAmount(v) ?? v; // "55.000" is 55000 here, in other numbers it is 55
 		if (has(s, 'number') || has(s, 'integer')) {
 			const n = Number(v.replace(',', '.'));
 			return Number.isFinite(n) && (has(s, 'number') || Number.isInteger(n)) ? n : v; // the schema check reports the rest
@@ -68,6 +71,9 @@
 			placeholder={s.description}
 			bind:value={text}
 			oninput={edited}
+			onblur={() => {
+				if (spec.money && typeof draft.values[place] === 'number') text = format(draft.values[place]);
+			}}
 			aria-describedby="{id}-why"
 			aria-invalid={wrong ? 'true' : undefined}
 		/>

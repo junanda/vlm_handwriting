@@ -76,7 +76,7 @@
 			if (mine === pageRun) detail = d;
 		} catch (e) {
 			if (mine === pageRun)
-				error = (e as ApiError).status === 404 ? 'Halaman ini tidak ada, atau bukan dari jenis buku Anda.' : (e as Error).message;
+				error = (e as ApiError).status === 404 ? 'Halaman ini tidak ada, atau bukan dari jenis dokumen Anda.' : (e as Error).message;
 		}
 	}
 	$effect(() => {
@@ -149,7 +149,7 @@
 				</div>
 				{#if profiles.length > 1}
 					<div class="field">
-						<label for="q-profile">Jenis buku</label>
+						<label for="q-profile">Jenis dokumen</label>
 						<select id="q-profile" bind:value={profile}>
 							<option value="">Semua</option>
 							{#each profiles as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}

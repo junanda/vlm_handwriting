@@ -1,4 +1,5 @@
-import type { Issue, PageData } from './types';
+import { rupiah } from './money';
+import type { Issue, PageData, PageDetail } from './types';
 
 export interface Line {
 	/** Where the model's value belongs ("h.tanggal", "3.jam"); empty when it has none. */
@@ -8,6 +9,7 @@ export interface Line {
 	reviewed: unknown;
 	changed: boolean;
 	issues: Issue[];
+	money?: boolean;
 }
 
 export interface Group {
@@ -20,6 +22,11 @@ type Row = Record<string, unknown>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 export const label = (key: string) => (key.charAt(0).toUpperCase() + key.slice(1)).replaceAll('_', ' ');
+
+type Named = Pick<PageDetail['profile'], 'labels' | 'money_fields'>;
+type Part = 'header_context' | 'extracted_records[]';
+export const fieldName = (p: Named, part: Part, key: string) => p.labels?.[`${part}.${key}`] ?? label(key);
+export const isMoney = (p: Named, part: Part, key: string) => !!p.money_fields?.includes(`${part}.${key}`);
 
 /**
  * Pairs of [model row, reviewed row]. When the reviewer added or removed rows, comparing by position would mark
@@ -63,7 +70,8 @@ export function compare(
 	recordKeys: string[],
 	model: PageData,
 	reviewed: PageData | null,
-	issues: Issue[]
+	issues: Issue[],
+	profile: Named = {}
 ): { groups: Group[]; rest: Issue[] } {
 	const keys = recordKeys.filter((k) => k !== 'field_flags');
 	const at = new Map<string, Issue[]>();
@@ -75,8 +83,10 @@ export function compare(
 		if (place) at.set(place, [...(at.get(place) ?? []), issue]);
 		else rest.push(issue);
 	}
-	const line = (text: string, a: unknown, b: unknown, place: string): Line => ({
+	const named = (part: Part, key: string) => fieldName(profile, part, key);
+	const line = (text: string, a: unknown, b: unknown, place: string, money = false): Line => ({
 		place,
+		money,
 		label: text,
 		model: a,
 		reviewed: b,
@@ -91,7 +101,7 @@ export function compare(
 			lines: [
 				line('Jenis dokumen', model.document_type, reviewed?.document_type, 'document_type'),
 				line('Nomor halaman', model.page_number_detected, reviewed?.page_number_detected, 'page_number_detected'),
-				...headerKeys.map((k) => line(label(k), model.header_context?.[k], reviewed?.header_context?.[k], `h.${k}`))
+				...headerKeys.map((k) => line(named('header_context', k), model.header_context?.[k], reviewed?.header_context?.[k], `h.${k}`, isMoney(profile, 'header_context', k)))
 			]
 		}
 	];
@@ -102,7 +112,13 @@ export function compare(
 			title: `Baris ${(j ?? i)! + 1}`,
 			note: i === null ? 'added' : j === null ? 'removed' : '',
 			lines: keys.map((k) =>
-				line(label(k), i === null ? null : before[i][k], j === null ? null : after[j][k], i === null ? '' : `${i}.${k}`)
+				line(
+					named('extracted_records[]', k),
+					i === null ? null : before[i][k],
+					j === null ? null : after[j][k],
+					i === null ? '' : `${i}.${k}`,
+					isMoney(profile, 'extracted_records[]', k)
+				)
 			)
 		});
 	}
@@ -111,9 +127,10 @@ export function compare(
 	return { groups, rest };
 }
 
-export function show(value: unknown): string {
+export function show(value: unknown, money = false): string {
+	if (money && typeof value === 'number') return rupiah(value);
 	if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return '';
 	if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-	if (Array.isArray(value)) return value.map(show).join(', ');
+	if (Array.isArray(value)) return value.map((v) => show(v)).join(', ');
 	return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }

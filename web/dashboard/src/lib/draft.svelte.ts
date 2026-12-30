@@ -1,12 +1,13 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { boxesOf, kindOf, rowArea, type Boxes, type Spot } from './boxes';
-import { alignRows, fieldOf, label } from './diff';
+import { alignRows, fieldName, fieldOf, isMoney } from './diff';
 import type { Box, FieldSchema, Issue, Locations, PageData, PageDetail } from './types';
 
 export interface Spec {
 	key: string;
 	label: string;
 	schema: FieldSchema;
+	money?: boolean;
 }
 export interface Mark {
 	kind: 'doubt' | 'wrong';
@@ -42,14 +43,19 @@ export class Draft {
 		this.id = d.page.page_id;
 		this.version = d.page.version;
 		const top = d.profile.output_schema.properties;
-		const specs = (props: Record<string, FieldSchema> = {}, prefix = '') =>
-			Object.entries(props).map(([k, schema]) => ({ key: prefix + k, label: label(k), schema }));
+		const specs = (props: Record<string, FieldSchema> = {}, part: 'header_context' | 'extracted_records[]', prefix = '') =>
+			Object.entries(props).map(([k, schema]) => ({
+				key: prefix + k,
+				label: fieldName(d.profile, part, k),
+				schema,
+				money: isMoney(d.profile, part, k)
+			}));
 		this.head = [
 			{ key: 'document_type', label: 'Jenis dokumen', schema: top.document_type },
 			{ key: 'page_number_detected', label: 'Nomor halaman', schema: top.page_number_detected },
-			...specs(top.header_context?.properties, 'h.')
+			...specs(top.header_context?.properties, 'header_context', 'h.')
 		];
-		this.columns = specs(top.extracted_records.items.properties).filter((c) => c.key !== 'field_flags');
+		this.columns = specs(top.extracted_records.items.properties, 'extracted_records[]').filter((c) => c.key !== 'field_flags');
 
 		const data = d.reviewed ?? d.model.data;
 		const values: Record<string, unknown> = { document_type: data.document_type, page_number_detected: data.page_number_detected };

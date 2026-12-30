@@ -95,7 +95,7 @@
 			</select>
 		</div>
 		<div class="field">
-			<label for="f-jenis-buku">Jenis buku</label>
+			<label for="f-jenis-buku">Jenis dokumen</label>
 			<select id="f-jenis-buku" value={f.profile} onchange={change('profile')}>
 				<option value="">Semua</option>
 				{#each session.me?.profiles ?? [] as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}

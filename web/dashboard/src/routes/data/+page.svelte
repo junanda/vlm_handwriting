@@ -99,7 +99,7 @@
 <section class="card" aria-label="Daftar halaman">
 	<form class="filters" onsubmit={(e) => e.preventDefault()} aria-label="Saring halaman">
 		<div class="field">
-			<label for="f-jenis-buku">Jenis buku</label>
+			<label for="f-jenis-buku">Jenis dokumen</label>
 			<select id="f-jenis-buku" value={f.profile} onchange={change('profile')}>
 				<option value="">Semua</option>
 				{#each session.me?.profiles ?? [] as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}
@@ -164,7 +164,7 @@
 						</button>
 					{/each}
 				</div>
-				{#if !oneBook}<p id="csv-hint" class="muted hint">Untuk CSV, pilih satu jenis buku dulu karena kolomnya berbeda.</p>{/if}
+				{#if !oneBook}<p id="csv-hint" class="muted hint">Untuk CSV, pilih satu jenis dokumen dulu karena kolomnya berbeda.</p>{/if}
 			{/if}
 		</div>
 		<p class="saved" role="status">{saved}</p>

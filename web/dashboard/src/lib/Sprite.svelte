@@ -34,5 +34,9 @@
 	<symbol id="i-antre" viewBox="0 0 20 20"><path d="m10 2.8 7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.7l7 3.5 7-3.5" /></symbol>
 	<symbol id="i-database" viewBox="0 0 20 20"><ellipse cx="10" cy="4.8" rx="6.5" ry="2.3" /><path d="M3.5 4.8v10.4c0 1.3 2.9 2.3 6.5 2.3s6.5-1 6.5-2.3V4.8M3.5 10c0 1.3 2.9 2.3 6.5 2.3s6.5-1 6.5-2.3" /></symbol>
 	<symbol id="i-foto" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" /><circle cx="7" cy="8" r="1.3" /><path d="m3 14.5 4-3.5 3 2.5 3.5-3.5 4 4" /></symbol>
+	<symbol id="i-jenis" viewBox="0 0 20 20"><path d="M12 2.500H5.500A1.500 1.500 0 0 0 4 4v12a1.500 1.500 0 0 0 1.500 1.500h9A1.500 1.500 0 0 0 16 16V6.500zM7 7h3M7 10.500h6M7 13.800h6M10 10.500v3.300" /></symbol>
+	<symbol id="i-naik" viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5" /></symbol>
+	<symbol id="i-turun" viewBox="0 0 20 20"><path d="M10 4v12M5 11l5 5 5-5" /></symbol>
+	<symbol id="i-hapus" viewBox="0 0 20 20"><path d="M3.500 5.500h13M8 5.500V3.500h4v2M5.500 5.500l.7 11h7.600l.7-11M8.500 9v4.500M11.500 9v4.500" /></symbol>
 	<symbol id="i-jam" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5" /><path d="M10 5.8V10l2.8 1.8" /></symbol>
 </svg>

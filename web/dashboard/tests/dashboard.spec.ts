@@ -19,7 +19,7 @@ test('masuk: password salah ditolak, lalu halaman yang dituju terbuka', async ({
 
 test('20 berkas: 19 selesai dibaca, PDF ditolak dengan alasan', async ({ page }) => {
 	await login(page, 'rina', '/admin/unggah');
-	await expect(page.getByLabel('Jenis buku')).toHaveValue(/logbook/i); // only one project: nothing to choose
+	await expect(page.getByLabel('Jenis dokumen')).toHaveValue(/logbook/i); // only one project: nothing to choose
 	const files = [];
 	for (let i = 0; i < 19; i++) files.push(await photo(page, `foto-${i}-.jpg`, i < 2 ? 20 : 200));
 	files.push({ name: 'surat.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 bukan foto') });
@@ -61,7 +61,7 @@ test('gagal karena jaringan bisa diulang per berkas', async ({ page }) => {
 	await expect(row(page, 'putus.jpg').getByText('Hijau: selesai')).toBeVisible();
 });
 
-test('admin harus memilih jenis buku, dan melihat kesehatan sistem', async ({ page }) => {
+test('admin harus memilih jenis dokumen, dan melihat kesehatan sistem', async ({ page }) => {
 	await login(page, 'kepala');
 	const health = page.getByRole('region', { name: 'Kondisi sistem' });
 	await expect(health.getByText('Tidak menjawab')).toBeVisible(); // no model server in this test
@@ -70,9 +70,9 @@ test('admin harus memilih jenis buku, dan melihat kesehatan sistem', async ({ pa
 	await expect(health).toContainText('1 berjalan');
 	await page.getByRole('link', { name: 'Unggah', exact: true }).click();
 	await page.getByRole('button', { name: 'Pilih foto' }).click();
-	await expect(page.getByRole('alert')).toHaveText('Pilih jenis buku dulu.');
-	await expect(page.getByLabel('Jenis buku')).toBeFocused();
-	await page.getByLabel('Jenis buku').selectOption({ index: 1 });
+	await expect(page.getByRole('alert')).toHaveText('Pilih jenis dokumen dulu.');
+	await expect(page.getByLabel('Jenis dokumen')).toBeFocused();
+	await page.getByLabel('Jenis dokumen').selectOption({ index: 1 });
 	const opened = page.waitForEvent('filechooser');
 	await page.getByRole('button', { name: 'Pilih foto' }).click();
 	await (await opened).setFiles(await photo(page, 'admin.jpg', 200));
@@ -85,7 +85,7 @@ test('angka berubah di tab lain dalam 5 detik, dan pulih setelah koneksi putus',
 	const before = Number(await todo.textContent());
 	const other = await context.newPage();
 	await other.goto('/admin/unggah');
-	await other.getByLabel('Jenis buku').selectOption('logbook_operasional');
+	await other.getByLabel('Jenis dokumen').selectOption('logbook_operasional');
 	await chooser(other).setInputFiles(await photo(other, 'langsung.jpg', 20));
 	await expect(other.getByText('Kuning: perlu dicek')).toBeVisible();
 	await expect(todo).toHaveText(String(before + 1), { timeout: 5000 });
@@ -179,14 +179,14 @@ test('data: foto bisa diperbesar, digeser, dan diputar dengan keyboard', async (
 	expect(turned.height).toBeGreaterThan(turned.width); // 64x48 on its side
 });
 
-test('data: ekspor mengikuti saringan, dan CSV perlu satu jenis buku', async ({ page }) => {
+test('data: ekspor mengikuti saringan, dan CSV perlu satu jenis dokumen', async ({ page }) => {
 	await login(page, 'kepala');
 	const id = await readPage(page, 'ekspor.jpg', 220);
 	await page.goto('/admin/data?gate=green');
 	const csv = page.getByRole('button', { name: 'Unduh CSV' });
 	await expect(csv).toBeDisabled();
-	await expect(page.getByText('pilih satu jenis buku dulu')).toBeVisible();
-	await page.getByLabel('Jenis buku').selectOption('logbook_operasional');
+	await expect(page.getByText('pilih satu jenis dokumen dulu')).toBeVisible();
+	await page.getByLabel('Jenis dokumen').selectOption('logbook_operasional');
 
 	const [file] = await Promise.all([page.waitForEvent('download'), csv.click()]);
 	expect(file.suggestedFilename()).toMatch(/^ekspor-logbook_operasional-\d{8}-\d{4}\.csv$/);

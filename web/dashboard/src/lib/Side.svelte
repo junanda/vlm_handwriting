@@ -26,6 +26,7 @@
 		<h2>Sistem</h2>
 		<a href={resolve('/proses')} aria-current={here('/proses')}><Icon name="proses" />Proses</a>
 		<a href={resolve('/model')} aria-current={here('/model')}><Icon name="model" />Model</a>
+		<a href={resolve('/jenis-dokumen')} aria-current={here('/jenis-dokumen')}><Icon name="jenis" />Jenis dokumen</a>
 		<a href={resolve('/audit')} aria-current={here('/audit')}><Icon name="audit" />Audit</a>
 	</nav>
 {/if}

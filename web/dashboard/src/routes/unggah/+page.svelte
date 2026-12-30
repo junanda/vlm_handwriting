@@ -19,7 +19,7 @@
 	let input = $state<HTMLInputElement>();
 
 	function ready(): boolean {
-		problem = profile ? '' : 'Pilih jenis buku dulu.';
+		problem = profile ? '' : 'Pilih jenis dokumen dulu.';
 		if (problem) select?.focus();
 		return !problem;
 	}
@@ -62,13 +62,13 @@
 </div>
 
 {#if !profiles.length}
-	<p class="notice">Akun Anda belum punya jenis buku. Minta admin menambahkannya lewat <code>ocr-admin users</code>.</p>
+	<p class="notice">Akun Anda belum punya jenis dokumen. Minta admin menambahkannya di menu Jenis dokumen.</p>
 {:else}
 	<div class="board">
 		<div class="grid">
 			<section class="card w8" aria-label="Kirim foto">
 				<div class="field profile">
-					<label for="profile">Jenis buku</label>
+					<label for="profile">Jenis dokumen</label>
 					{#if profiles.length === 1}
 						<input id="profile" value={shortName(profiles[0].project_name)} readonly />
 					{:else}
@@ -80,7 +80,7 @@
 							aria-invalid={problem ? 'true' : undefined}
 							aria-describedby="profile-problem"
 						>
-							<option value="" disabled>Pilih jenis buku</option>
+							<option value="" disabled>Pilih jenis dokumen</option>
 							{#each profiles as p (p.name)}<option value={p.name}>{shortName(p.project_name)}</option>{/each}
 						</select>
 					{/if}

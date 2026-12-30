@@ -77,7 +77,8 @@
 			Object.keys(props.extracted_records.items.properties),
 			detail.model.data,
 			detail.reviewed,
-			detail.issues
+			detail.issues,
+			detail.profile
 		);
 	});
 	const changes = $derived(result?.groups.reduce((n, g) => n + g.lines.filter((l) => l.changed).length, 0) ?? 0);
@@ -145,7 +146,7 @@
 
 {#if missing}
 	<h1>Halaman tidak ditemukan</h1>
-	<p>Halaman ini tidak ada, atau bukan dari jenis buku Anda.</p>
+	<p>Halaman ini tidak ada, atau bukan dari jenis dokumen Anda.</p>
 {:else if error}
 	<p class="notice bad" role="alert">{error}</p>
 	{#if !detail}<button class="btn" onclick={load}>Coba lagi</button>{/if}
@@ -227,14 +228,14 @@
 										{:else}{l.label}{/if}
 									</th>
 									<td>
-										{#if show(l.model)}{show(l.model)}{:else}<span class="muted">kosong</span>{/if}
+										{#if show(l.model)}{show(l.model, l.money)}{:else}<span class="muted">kosong</span>{/if}
 										{#each l.issues as i, k (k)}<p class="doubt-text">{i.message}</p>{/each}
 									</td>
 									{#if detail.reviewed}
 										<td>
 											{#if l.changed}
-												<strong>{show(l.reviewed) || 'kosong'}</strong> <span class="changed-mark">diubah</span>
-											{:else if show(l.reviewed)}{show(l.reviewed)}{:else}<span class="muted">kosong</span>{/if}
+												<strong>{show(l.reviewed, l.money) || 'kosong'}</strong> <span class="changed-mark">diubah</span>
+											{:else if show(l.reviewed)}{show(l.reviewed, l.money)}{:else}<span class="muted">kosong</span>{/if}
 										</td>
 									{/if}
 								</tr>

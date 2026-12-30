@@ -5,7 +5,7 @@
 
 	const EXPLAIN: Record<string, string> = {
 		ocr: 'Model OCR mengubah tulisan di foto menjadi teks.',
-		map: 'Model VLM memindahkan teks ke isian yang sesuai jenis bukunya.',
+		map: 'Model VLM memindahkan teks ke isian yang sesuai jenis dokumennya.',
 		read: 'Model VLM membaca foto dan langsung mengisi data.',
 		compare: 'Dibaca sekali lagi untuk menemukan isian yang hasilnya berbeda.',
 		validate: 'Memeriksa format jam, tanggal, dan nilai yang diperbolehkan.',

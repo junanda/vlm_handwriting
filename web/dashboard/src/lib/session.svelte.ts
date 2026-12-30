@@ -49,6 +49,11 @@ class Session {
 		}
 	}
 
+	/** After the document types changed: the lists to choose from follow without signing in again. */
+	async refresh() {
+		this.me = await api<Me>('/v1/review/me');
+	}
+
 	async login(username: string, password: string) {
 		await api('/v1/review/login', { username, password });
 		await this.load();

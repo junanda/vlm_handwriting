@@ -31,8 +31,8 @@ export const row = (page: Page, name: string) => page.getByRole('listitem').filt
 /** Uploads one photo and returns the ID of its page once it has been read. */
 export async function readPage(page: Page, name: string, shade: number): Promise<string> {
 	await page.goto('/admin/unggah');
-	await page.getByLabel('Jenis buku').waitFor();
-	if (await page.locator('select#profile').count()) await page.getByLabel('Jenis buku').selectOption('logbook_operasional');
+	await page.getByLabel('Jenis dokumen').waitFor();
+	if (await page.locator('select#profile').count()) await page.getByLabel('Jenis dokumen').selectOption('logbook_operasional');
 	await chooser(page).setInputFiles(await photo(page, name, shade));
 	const href = await row(page, name).getByRole('link', { name: /Buka hasil/ }).getAttribute('href');
 	return href!.split('/').pop()!;

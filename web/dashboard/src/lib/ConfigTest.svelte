@@ -92,7 +92,7 @@
 		if (!trial?.result || !detail) return;
 		const props = detail.profile.output_schema.properties;
 		const against = (data: PageData, base: PageData) =>
-			compare(Object.keys(props.header_context?.properties ?? {}), Object.keys(props.extracted_records.items.properties), data, base, []).groups;
+			compare(Object.keys(props.header_context?.properties ?? {}), Object.keys(props.extracted_records.items.properties), data, base, [], detail!.profile).groups;
 		const groups = against(trial.result.data, detail.reviewed ?? detail.model.data);
 		return {
 			gate: trial.result.gate,
@@ -159,8 +159,8 @@
 						{#each result.differences as d, n (n)}
 							<tr>
 								<th scope="row">{d.group}: {d.label}</th>
-								<td>{show(d.model) || 'kosong'}</td>
-								<td>{show(d.reviewed) || 'kosong'}</td>
+								<td>{show(d.model, d.money) || 'kosong'}</td>
+								<td>{show(d.reviewed, d.money) || 'kosong'}</td>
 							</tr>
 						{/each}
 					</tbody>

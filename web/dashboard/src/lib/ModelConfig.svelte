@@ -168,16 +168,16 @@
 	</section>
 
 	<section class="card w5" aria-labelledby="book-title">
-		<h2 id="book-title">Per jenis buku</h2>
-		{#if ownPattern.length}<p class="muted">Cara baca yang diatur di skema bukunya tidak ikut berubah dari sini.</p>{/if}
+		<h2 id="book-title">Per jenis dokumen</h2>
+		{#if ownPattern.length}<p class="muted">Cara baca yang diatur di jenis dokumennya sendiri tidak ikut berubah dari sini.</p>{/if}
 		<div class="scroll">
 			<table>
-				<thead><tr><th>Jenis buku</th><th>Cara baca</th><th>Dibaca dua kali</th></tr></thead>
+				<thead><tr><th>Jenis dokumen</th><th>Cara baca</th><th>Dibaca dua kali</th></tr></thead>
 				<tbody>
 					{#each config.profiles as p (p.name)}
 						<tr>
 							<th scope="row">{shortName(p.project_name)}</th>
-							<td>{PATTERNS[p.pipeline]}{p.pipeline_source === 'profile' ? ', diatur di skemanya' : ''}</td>
+							<td>{PATTERNS[p.pipeline]}{p.pipeline_source === 'profile' ? ', diatur di jenis dokumennya' : ''}</td>
 							<td>{p.self_consistency ? 'Ya, untuk menemukan isian yang meragukan' : 'Tidak'}</td>
 						</tr>
 					{/each}
