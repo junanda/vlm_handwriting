@@ -37,7 +37,7 @@ from ..adapters.db import model_config as config_store
 from ..adapters.db.connection import connect
 from ..adapters.vlm import VLMClient
 from ..config import Settings, get_settings, model_settings
-from ..domain.document_type import DefinitionError
+from ..domain.document_type import DefinitionError, to_profile
 from ..domain.events import ERROR, INFO, WARNING, no_note
 from ..domain.jobs import in_window, parse_window, retry_delay_s
 from ..services import model_config
@@ -163,18 +163,22 @@ async def mark_fields(s: Settings, pool, find, rec) -> bool:
 
 
 async def run_config_test(s: Settings, pool, process, test) -> None:
-    """Read one stored page with settings that are not in use yet. Only the trial's own row is written."""
+    """Read one stored page with settings that are not in use yet, or a photo of the trial itself with a document type
+    that is not saved. Only the trial's own row is written."""
     async def failed(why: str) -> None:
         await config_store.finish_test(pool, test["test_id"], error=why)
 
     try:
-        page = await pages.get_page(pool, str(test["page_id"]))
-        if page is None or page["photo_deleted_at"]:
-            return await failed("foto halaman ini sudah dihapus")
-        profile = await document_types.of_page(pool, page)
-        envelope = await asyncio.wait_for(
-            asyncio.to_thread(process, page["path"], profile, model_config.apply(s, test["settings"]), no_note),
-            s.page_timeout_s)
+        if test.get("definition"):
+            path, profile = test["path"], to_profile(test["type_name"], 0, test["definition"])
+            chosen = (await model_config.effective(pool, s)).settings
+        else:
+            page = await pages.get_page(pool, str(test["page_id"]))
+            if page is None or page["photo_deleted_at"]:
+                return await failed("foto halaman ini sudah dihapus")
+            path, profile = page["path"], await document_types.of_page(pool, page)
+            chosen = model_config.apply(s, test["settings"])
+        envelope = await asyncio.wait_for(asyncio.to_thread(process, path, profile, chosen, no_note), s.page_timeout_s)
     except TimeoutError:
         await failed(f"melebihi batas waktu {s.page_timeout_s:.0f} detik per halaman")
     except asyncio.CancelledError:

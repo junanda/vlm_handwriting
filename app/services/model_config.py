@@ -21,6 +21,7 @@ EDITABLE = ("pipeline_mode", "vlm_base_url", "vlm_model", "img_max_side", "ocr_b
             "ocr_word_conf")
 STAGES = (("vlm_base_url", "vlm_model"), ("ocr_base_url", "ocr_model"))
 TEST_KEEP_DAYS = 7  # results of trials hold page content
+BUSY = "uji lain masih berjalan; tunggu sampai selesai"
 
 
 class ConfigError(Exception):
@@ -126,26 +127,35 @@ async def request_test(pool, s: Settings, user, page_id: str, values: dict, aliv
     if rec["photo_deleted_at"]:
         raise Invalid("foto halaman ini sudah dihapus")
     await _check_models(s, values_of((await effective(pool, s)).settings), values_of(apply(s, values)))
-    if not any(w["online"] and "config_version" in w["config"] for w in await events.workers(pool, alive_s)):
-        raise Conflict("tidak ada worker yang bisa menjalankan uji; jalankan atau jalankan ulang worker")
+    await check_worker(pool, alive_s)
     await store.expire_tests(pool, s.page_timeout_s + 60)
     test_id = await store.add_test(pool, page_id=str(rec["page_id"]), settings=values, username=user["username"])
     if test_id is None:
-        raise Conflict("uji lain masih berjalan; tunggu sampai selesai")
+        raise Conflict(BUSY)
     return test_id
+
+
+async def check_worker(pool, alive_s: float) -> None:
+    if not any(w["online"] and "config_version" in w["config"] for w in await events.workers(pool, alive_s)):
+        raise Conflict("tidak ada worker yang bisa menjalankan uji; jalankan atau jalankan ulang worker")
+
+
+def result_of(test, profile: dict) -> dict:
+    """What a finished trial read, in the shape of a page."""
+    meta = test["result"]["document_metadata"]
+    as_page = {"result": test["result"], "review_reasons": meta["review_reasons"], "status": pages.DONE, "error": None}
+    return {"data": review.model_data(as_page, profile), "gate": meta["review_gate"],
+            "issues": review.issues_of(as_page), "latency_s": test["result"]["quality"]["latency_s"]}
 
 
 async def test_view(pool, s: Settings, test_id: uuid.UUID) -> dict | None:
     await store.expire_tests(pool, s.page_timeout_s + 60)
     t = await store.get_test(pool, test_id)
-    if t is None:
+    if t is None or t["page_id"] is None:
         return None
     out = {"test_id": str(t["test_id"]), "page_id": str(t["page_id"]), "status": t["status"], "error": t["error"],
            "settings": t["settings"], "result": None}
     page = await pages.get_page(pool, str(t["page_id"]))
     if t["result"] and page:
-        meta = t["result"]["document_metadata"]
-        as_page = {"result": t["result"], "review_reasons": meta["review_reasons"], "status": pages.DONE, "error": None}
-        out["result"] = {"data": review.model_data(as_page, await document_types.of_page(pool, page)), "gate": meta["review_gate"],
-                         "issues": review.issues_of(as_page), "latency_s": t["result"]["quality"]["latency_s"]}
+        out["result"] = result_of(t, await document_types.of_page(pool, page))
     return out

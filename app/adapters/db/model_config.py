@@ -46,6 +46,18 @@ async def add_test(pool, *, page_id: str, settings: dict, username: str) -> str 
         return str(test_id)
 
 
+async def add_type_test(pool, *, test_id: str, name: str, definition: dict, path: str, username: str) -> bool:
+    """Queue a trial of a document type on a photo of its own. False while another trial is unfinished."""
+    async with pool.acquire() as conn, conn.transaction():
+        added = await conn.fetchval(
+            """INSERT INTO config_tests (test_id, settings, type_name, definition, path, created_by)
+               VALUES ($1, '{}', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING test_id""",
+            test_id, name, definition, path, username)
+        if added:
+            await audit.record(conn, username, "document_type_test", detail={"type": name})
+        return bool(added)
+
+
 async def get_test(pool, test_id):
     return await pool.fetchrow("SELECT * FROM config_tests WHERE test_id = $1", test_id)
 
@@ -78,6 +90,12 @@ async def expire_tests(pool, running_s: float) -> None:
                                       ELSE 'worker berhenti sebelum uji selesai' END
            WHERE (status = 'queued' AND created_at <= now() - $1::interval)
               OR (status = 'running' AND started_at <= now() - $2::interval)""", TEST_WAIT, timedelta(seconds=running_s))
+
+
+async def old_test_photos(pool, days: float) -> list[str]:
+    rows = await pool.fetch("SELECT path FROM config_tests WHERE path IS NOT NULL AND created_at < now() - $1::interval",
+                            timedelta(days=days))
+    return [r["path"] for r in rows]
 
 
 async def purge_tests(pool, days: float) -> int:

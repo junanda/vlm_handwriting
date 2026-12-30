@@ -25,8 +25,9 @@ async def main(argv: list[str] | None = None) -> int:
         await pool.close()
     verb = "akan dihapus" if args.dry_run else "dihapus"
     log.info("%d foto %s, %d sudah tidak ada, %d ditolak (di luar UPLOAD_DIR), %.1f MB dikosongkan, %d file sementara, "
-             "%d kejadian proses",
-             rep.deleted, verb, rep.already_gone, rep.refused, rep.freed_bytes / 1048576, rep.tmp_removed, rep.events_removed)
+             "%d kejadian proses, %d foto uji",
+             rep.deleted, verb, rep.already_gone, rep.refused, rep.freed_bytes / 1048576, rep.tmp_removed, rep.events_removed,
+             rep.trial_photos)
     return 1 if rep.refused else 0
 
 

@@ -27,6 +27,9 @@
     GET  /v1/admin/document-types/{name}            ?version=: the definition, its versions, and who may check it
     POST /v1/admin/document-types/{name}/versions   {"base_version", "definition"}
     POST /v1/admin/document-types/{name}/archive    {"base_version", "active": false} or true to use it again
+    POST /v1/admin/document-types/test              multipart "file", "definition" (JSON) and "name" of a saved type: a
+                                                    worker reads the photo with it; nothing is saved
+    GET  /v1/admin/document-types/test/{id}         its progress and result
     POST /v1/admin/document-types/{name}/reviewers  {"usernames": [...]}: exactly these validators
 
 One page with its data and photo comes from /v1/review/pages/{id}, which also logs the view.
@@ -39,7 +42,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..adapters.db import audit, document_types, events, pages, users
 from ..adapters.db.feed import PageFeed
@@ -315,6 +318,21 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.get("/v1/admin/validators", dependencies=[Depends(admin)])
     async def validator_names(pool=Depends(db)):
         return await document_types.validators(pool)
+
+    @app.post("/v1/admin/document-types/test", status_code=202, dependencies=[Depends(from_dashboard)])
+    async def type_test(file: UploadFile = File(...), definition: str = Form(...), name: str | None = Form(None),
+                        user=Depends(admin), pool=Depends(db)):
+        try:
+            sent = TypeDefinition.model_validate_json(definition)
+        except ValidationError:
+            raise HTTPException(422, "definisi jenis dokumen tidak bisa dibaca") from None
+        name, ready = await types.prepare_trial(pool, name, sent.model_dump(), monitor.WORKER_ALIVE_S)
+        photo = await upload.receive_trial(s, file)
+        return {"test_id": await types.start_trial(pool, s, user["username"], name, ready, photo)}
+
+    @app.get("/v1/admin/document-types/test/{test_id}", dependencies=[Depends(admin)])
+    async def type_test_view(test_id: uuid.UUID, pool=Depends(db)):
+        return await types.trial_view(pool, s, test_id)
 
     @app.get("/v1/admin/document-types/{name}", dependencies=[Depends(admin)])
     async def type_view(name: str, version: int | None = None, pool=Depends(db)):

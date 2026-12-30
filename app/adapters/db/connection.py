@@ -164,6 +164,11 @@ CREATE TABLE IF NOT EXISTS config_tests (
 );
 -- At most one unfinished test at a time.
 CREATE UNIQUE INDEX IF NOT EXISTS config_tests_one ON config_tests ((true)) WHERE status IN ('queued', 'running');
+-- Or a photo of its own, read with a document type that is not saved: these three are set and page_id is empty.
+ALTER TABLE config_tests ALTER COLUMN page_id DROP NOT NULL;
+ALTER TABLE config_tests ADD COLUMN IF NOT EXISTS type_name text;
+ALTER TABLE config_tests ADD COLUMN IF NOT EXISTS definition jsonb;
+ALTER TABLE config_tests ADD COLUMN IF NOT EXISTS path text;
 
 -- Tells listening API processes (adapters/db/feed.py) that a page changed. IDs and status only.
 CREATE OR REPLACE FUNCTION pages_notify() RETURNS trigger LANGUAGE plpgsql AS $$

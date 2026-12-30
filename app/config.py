@@ -97,6 +97,11 @@ class Settings:
     # "auto": Secure cookie when the request came over HTTPS (X-Forwarded-Proto from the proxy counts).
     cookie_secure: str = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "auto"))
 
+    @property
+    def trial_dir(self) -> Path:
+        """Photos sent only to try a document type on; removed by the retention job."""
+        return self.upload_dir / ".uji"
+
 
 # Settings the dashboard may show. Everything else (tokens, passwords, DSNs) stays on the server.
 MODEL_SETTINGS = {

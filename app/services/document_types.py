@@ -1,8 +1,14 @@
 """Document types from the dashboard (docs/rencana-jenis-dokumen.md): add, change, archive, and who may check them.
 Every change is a new version, and pages keep the version they were read with, so nothing here can damage data."""
 
+import uuid
+from pathlib import Path
+
 from ..adapters.db import document_types as store
+from ..adapters.db import model_config as trials
+from ..config import Settings
 from ..domain.document_type import editable, merge, problems, slug, tidy, to_profile
+from . import model_config
 
 
 class Refused(Exception):
@@ -114,3 +120,50 @@ async def set_reviewers(pool, username: str, name: str, usernames: list[str]) ->
     if unknown := sorted(set(usernames) - known):
         raise Invalid(f"bukan validator aktif: {', '.join(unknown)}")
     await store.set_reviewers(pool, name, usernames, by=username)
+
+
+# One photo read with a definition that is not saved. The photo and the result go after TEST_KEEP_DAYS, never into `pages`.
+
+async def prepare_trial(pool, name: str | None, sent: dict, alive_s: float) -> tuple[str, dict]:
+    """The name and definition to read with; refuses before the photo is stored. `name` is empty for a new type."""
+    rows = await _rows(pool, name) if name else []
+    d = tidy(sent, [r["definition"] for r in rows])
+    if errors := [e for e in problems(d) if e["path"] != "title"]:  # a name is needed only to save
+        raise Invalid("ada isian yang perlu diperbaiki", errors)
+    name = name or slug(d["title"])
+    if name in ("", "lainnya"):
+        name = "uji"
+    d["title"] = d["title"] or "Dokumen"
+    definition = merge(rows[0]["definition"] if rows else None, d, name=name, version=0)
+    to_profile(name, 0, definition)
+    try:
+        await model_config.check_worker(pool, alive_s)
+    except model_config.Conflict as e:
+        raise Conflict(str(e)) from None
+    return name, definition
+
+
+async def start_trial(pool, s: Settings, username: str, name: str, definition: dict, photo: Path) -> str:
+    """Takes over the photo, and removes it when another trial is still running."""
+    test_id, added = str(uuid.uuid4()), False
+    try:
+        await trials.expire_tests(pool, s.page_timeout_s + 60)
+        added = await trials.add_type_test(pool, test_id=test_id, name=name, definition=definition, path=str(photo),
+                                           username=username)
+    finally:
+        if not added:
+            photo.unlink(missing_ok=True)
+    if not added:
+        raise Conflict(model_config.BUSY)
+    return test_id
+
+
+async def trial_view(pool, s: Settings, test_id: uuid.UUID) -> dict:
+    await trials.expire_tests(pool, s.page_timeout_s + 60)
+    t = await trials.get_test(pool, test_id)
+    if t is None or t["definition"] is None:
+        raise Unknown("uji tidak ditemukan")
+    profile = to_profile(t["type_name"], 0, t["definition"])
+    return {"test_id": str(t["test_id"]), "status": t["status"], "error": t["error"],
+            "profile": {k: profile.get(k, empty) for k, empty in (("output_schema", {}), ("labels", {}), ("money_fields", []))},
+            "result": model_config.result_of(t, profile) if t["result"] else None}

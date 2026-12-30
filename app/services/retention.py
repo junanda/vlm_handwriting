@@ -11,6 +11,8 @@ A profile's "photo_retention_days" overrides the default; null keeps that projec
 
 The page row, the extracted data and the photo's sha256 stay. Every deletion is an audit log entry.
 Only files inside UPLOAD_DIR are ever removed.
+
+Trials from the dashboard go after TEST_KEEP_DAYS, with the photos sent for them.
 """
 
 import logging
@@ -39,6 +41,7 @@ class Report:
     freed_bytes: int = 0
     tmp_removed: int = 0
     events_removed: int = 0
+    trial_photos: int = 0
 
 
 def days_for(profile: dict | None, default: float | None) -> float | None:
@@ -69,6 +72,21 @@ def _inside(path: Path, root: Path) -> bool:
         return path.resolve().is_relative_to(root.resolve())
     except OSError:
         return False
+
+
+async def _remove_trial_photos(pool, s: Settings) -> int:
+    """Before their rows, so a crash in between leaves nothing behind. Files without a row go by their own age."""
+    old = {Path(p) for p in await model_config.old_test_photos(pool, TEST_KEEP_DAYS)}
+    cutoff, removed = time.time() - TEST_KEEP_DAYS * 86400, 0
+    if s.trial_dir.is_dir():
+        old |= {p for p in s.trial_dir.iterdir() if p.stat().st_mtime < cutoff}
+    for path in old:
+        if not _inside(path, s.trial_dir):
+            log.error("refusing trial photo %s: outside %s", path, s.trial_dir)
+        elif path.exists():
+            path.unlink()
+            removed += 1
+    return removed
 
 
 async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = None) -> Report:
@@ -105,6 +123,7 @@ async def run(pool, s: Settings, dry_run: bool = False, now: datetime | None = N
                 pass
         if (s.upload_dir / ".tus").is_dir():
             Uploads(s).expire()
+        rep.trial_photos = await _remove_trial_photos(pool, s)
         await model_config.purge_tests(pool, TEST_KEEP_DAYS)
         if s.events_retention_days is not None:
             rep.events_removed = await events.purge(pool, s.events_retention_days)
