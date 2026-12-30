@@ -9,7 +9,7 @@
 	import { count, fileSize, pageLabel, shortName } from '#lib/text.ts';
 	import { uploads } from '#lib/uploads.svelte.ts';
 
-	const profiles = $derived(session.me?.profiles ?? []);
+	const profiles = $derived(session.me?.profiles.filter((p) => p.active !== false) ?? []);
 	let chosen = $state('');
 	// With several kinds of book there is no default: a photo read with the wrong schema is useless.
 	const profile = $derived(profiles.length === 1 ? profiles[0].name : chosen);

@@ -178,5 +178,5 @@ async def test_an_invoice_type_from_the_database(pool):
     from app.adapters.db import document_types
     await pool.execute("INSERT INTO document_types (name, version, definition, created_by) VALUES ('invoice', 1, $1, 't')", INVOICE)
     stored = (await document_types.latest(pool))["invoice"]
-    assert stored == PROFILE
+    assert stored == PROFILE | {"active": True}
     assert json.dumps(reading_schema(stored)) == json.dumps(reading_schema(PROFILE))  # also in the same order

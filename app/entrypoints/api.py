@@ -10,7 +10,7 @@ Endpoints (bearer auth with API_TOKEN when it is set):
   POST /v1/pages/status           {"page_ids": [...]}: up to 200 statuses in one round trip
   GET  /v1/pages/{page_id}/result envelope v2 once the page is done
   GET  /v1/queue                  waiting messages, pages per status, scheduled-mode window
-  GET  /v1/profiles               project profiles the phone can pick
+  GET  /v1/profiles               document types the phone can pick; archived ones are left out
   /v1/tus                         resumable upload (tus 1.0.0), see app/entrypoints/tus.py
   GET  /healthz                   no auth; PostgreSQL and RabbitMQ reachable
   /v1/review/...                  review API with session login, see app/entrypoints/review_routes.py
@@ -171,7 +171,7 @@ def create_app(settings: Settings | None = None, pool=None, channel=None) -> Fas
     @app.get("/v1/profiles", dependencies=[Depends(auth)])
     async def profiles(pool=Depends(db)):
         return [{"name": name, "project_name": p["project_name"], "priority": priority_of(p)}
-                for name, p in (await document_types.latest(pool)).items()]
+                for name, p in (await document_types.latest(pool)).items() if p["active"]]
 
     tus.add_routes(app, s, auth, db, mq)
 

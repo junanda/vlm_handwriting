@@ -71,7 +71,7 @@ def iter_path(data, path: str):
 
 def _check_rule(rule: dict, value) -> str | None:
     kind = rule["rule"]
-    if value is None or value == "":
+    if value is None or value == "" or value == []:
         return "kosong (wajib diisi)" if rule.get("required") or kind == "required" else None
     if kind == "required":
         return None
@@ -94,8 +94,10 @@ def _check_rule(rule: dict, value) -> str | None:
             num = float(value)
         except (TypeError, ValueError):
             return f"bukan angka: {sval!r}"
-        if not rule["min"] <= num <= rule["max"]:
-            return f"di luar batas wajar {rule['min']}–{rule['max']}: {num}"
+        low, high = rule.get("min"), rule.get("max")
+        if (low is not None and num < low) or (high is not None and num > high):
+            wanted = f"{low}–{high}" if None not in (low, high) else f"paling kecil {low}" if high is None else f"paling besar {high}"
+            return f"di luar batas wajar {wanted}: {num}"
     elif kind == "blood_pressure":
         m = re.fullmatch(r"\s*(\d{2,3})\s*/\s*(\d{2,3})\s*", sval)
         if not m:

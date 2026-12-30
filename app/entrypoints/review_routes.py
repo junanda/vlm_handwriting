@@ -99,7 +99,8 @@ def add_routes(app: FastAPI, s: Settings, db) -> None:
         allowed = [n for n in profiles if users.can_open(user, n)]
         clock = await request.app.state.clock_status(request)
         return {"username": user["username"], "role": user["role"],
-                "profiles": [{"name": n, "project_name": profiles[n]["project_name"]} for n in allowed],
+                "profiles": [{"name": n, "project_name": profiles[n]["project_name"],
+                              "active": profiles[n]["active"]} for n in allowed],
                 "clock": clock.as_dict()}
 
     @app.get("/v1/review/pages")

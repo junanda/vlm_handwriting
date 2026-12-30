@@ -21,6 +21,12 @@
     GET  /v1/admin/config/servers     servers to choose from and the models they offer
     POST /v1/admin/config/test        {"page_id", "settings"}: a worker reads that page with these settings
     GET  /v1/admin/config/test/{id}   its progress and result
+    GET  /v1/admin/document-types     every type with its version and number of pages
+    POST /v1/admin/document-types     a definition: a new type
+    GET  /v1/admin/document-types/{name}            ?version=: the definition, its versions, and who may check it
+    POST /v1/admin/document-types/{name}/versions   {"base_version", "definition"}
+    POST /v1/admin/document-types/{name}/archive    {"base_version", "active": false} or true to use it again
+    POST /v1/admin/document-types/{name}/reviewers  {"usernames": [...]}: exactly these validators
 
 One page with its data and photo comes from /v1/review/pages/{id}, which also logs the view.
 """
@@ -37,8 +43,10 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from ..adapters.db import audit, document_types, events, pages, users
 from ..adapters.db.feed import PageFeed
 from ..config import Settings
+from ..domain.document_type import OUTSIDE, TYPES, WRITINGS
 from ..domain.events import LEVELS, STAGES
 from ..domain.sampling import sample_below
+from ..services import document_types as types
 from ..services import export, model_config, monitor, requeue, review, stats
 from . import session, upload
 
@@ -82,6 +90,61 @@ class ConfigTest(BaseModel):
     settings: ModelValues
 
 
+Text = Annotated[str, Field(max_length=5000)]
+Key = Annotated[str, Field(max_length=100)]
+Limit = int | Annotated[float, Field(allow_inf_nan=False)]
+
+
+class TypeField(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: Key | None = None  # empty for a new field: made from the label
+    label: Text
+    type: Literal[TYPES]
+    required: bool = False
+    options: Annotated[list[Text], Field(max_length=200)] | None = None
+    outside: Literal[OUTSIDE] | None = None
+    min: Limit | None = None
+    max: Limit | None = None
+    mask: Text | None = None
+
+
+class TypeCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["kali", "jumlah", "total"]
+    a: Key | None = None
+    b: Key | None = None
+    c: Key | None = None
+    d: Key | None = None
+
+
+class TypeDefinition(BaseModel):
+    """The shape only; what is wrong with the content is answered per field by domain/document_type.py."""
+    model_config = ConfigDict(extra="forbid")
+    title: Text
+    writing: Literal[WRITINGS] = "tangan"
+    hint: Text = ""
+    head: Annotated[list[TypeField], Field(max_length=200)] = []
+    rows: Annotated[list[TypeField], Field(max_length=200)] = []
+    checks: Annotated[list[TypeCheck], Field(max_length=100)] = []
+
+
+class TypeVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: Annotated[int, Field(ge=1)]
+    definition: TypeDefinition
+
+
+class TypeActive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version: Annotated[int, Field(ge=1)]
+    active: bool
+
+
+class TypeReviewers(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    usernames: Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=500)]
+
+
 def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     current_user = session.current_user(db)
     admin = session.admin_only(current_user)
@@ -99,6 +162,11 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     async def nothing_to_read(request: Request, exc: requeue.NothingToRead):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    @app.exception_handler(types.Refused)
+    async def type_refused(request: Request, exc: types.Refused):
+        code = {types.Unknown: 404, types.Conflict: 409}.get(type(exc), 422)
+        return JSONResponse({"detail": {"message": str(exc), "errors": exc.errors} if exc.errors else str(exc)}, status_code=code)
+
     def feed_of(request: Request, pool) -> PageFeed:
         if getattr(request.app.state, "feed", None) is None:
             request.app.state.feed = PageFeed(pool)
@@ -115,6 +183,8 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
         profiles = await document_types.latest(pool)
         if profile not in profiles or not users.can_open(user, profile):
             raise HTTPException(422, "jenis buku tidak dikenal atau bukan proyek Anda")
+        if not profiles[profile]["active"]:
+            raise HTTPException(422, "jenis dokumen ini sudah diarsipkan")
         view, is_new = await upload.receive(s, pool, ch, file, profiles[profile], str(uuid.uuid4()))
         await audit.record(pool, user["username"], "upload", view["page_id"], {"duplicate": not is_new})
         return JSONResponse(view | {"duplicate": not is_new}, status_code=202 if is_new else 200)
@@ -232,6 +302,33 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
         if view is None:
             raise HTTPException(404, "uji tidak ditemukan")
         return view
+
+    @app.get("/v1/admin/document-types", dependencies=[Depends(admin)])
+    async def type_list(pool=Depends(db)):
+        return await types.listing(pool)
+
+    @app.post("/v1/admin/document-types", status_code=201, dependencies=[Depends(session.json_only)])
+    async def type_create(body: TypeDefinition, user=Depends(admin), pool=Depends(db)):
+        return await types.view(pool, await types.create(pool, user["username"], body.model_dump()))
+
+    @app.get("/v1/admin/document-types/{name}", dependencies=[Depends(admin)])
+    async def type_view(name: str, version: int | None = None, pool=Depends(db)):
+        return await types.view(pool, name, version)
+
+    @app.post("/v1/admin/document-types/{name}/versions", dependencies=[Depends(session.json_only)])
+    async def type_save(name: str, body: TypeVersion, user=Depends(admin), pool=Depends(db)):
+        await types.save(pool, user["username"], name, body.base_version, body.definition.model_dump())
+        return await types.view(pool, name)
+
+    @app.post("/v1/admin/document-types/{name}/archive", dependencies=[Depends(session.json_only)])
+    async def type_archive(name: str, body: TypeActive, user=Depends(admin), pool=Depends(db)):
+        await types.set_active(pool, user["username"], name, body.base_version, body.active)
+        return await types.view(pool, name)
+
+    @app.post("/v1/admin/document-types/{name}/reviewers", dependencies=[Depends(session.json_only)])
+    async def type_reviewers(name: str, body: TypeReviewers, user=Depends(admin), pool=Depends(db)):
+        await types.set_reviewers(pool, user["username"], name, body.usernames)
+        return await types.view(pool, name)
 
     @app.get("/v1/admin/stream")
     async def stream(request: Request, user=Depends(current_user), pool=Depends(db)):

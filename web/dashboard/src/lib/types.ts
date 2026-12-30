@@ -4,7 +4,8 @@ export type Status = 'queued' | 'processing' | 'done' | 'failed';
 export interface Me {
 	username: string;
 	role: 'admin' | 'reviewer';
-	profiles: { name: string; project_name: string }[];
+	/** Archived types are listed too: their pages still have a name. An API from before archiving sends no `active`. */
+	profiles: { name: string; project_name: string; active?: boolean }[];
 	clock: { synced: boolean | null; detail: string };
 }
 
@@ -113,6 +114,10 @@ export interface AuditDetail {
 	user?: string;
 	role?: string;
 	projects?: string[];
+	type?: string;
+	active?: boolean;
+	added?: string[];
+	removed?: string[];
 	detail?: string;
 	clock_warning?: string;
 }

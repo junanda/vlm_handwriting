@@ -35,9 +35,16 @@ def prepare_image(image_path: str, max_side: int) -> tuple[str, tuple[int, int]]
     return base64.b64encode(buf.getvalue()).decode(), img.size
 
 
+WRITINGS = {"tangan": "tulisan tangan", "cetak": "cetak", "campuran": "cetak dan tulisan tangan"}
+
+
+def writing_of(profile: dict) -> str:
+    return WRITINGS[profile.get("writing", "tangan")]
+
+
 def build_system_prompt(profile: dict) -> str:
     categories = ", ".join(profile["allowed_document_types"])
-    return f"""Anda adalah mesin OCR dan ekstraksi dokumen tulisan tangan berbahasa Indonesia.
+    return f"""Anda adalah mesin OCR dan ekstraksi dokumen {writing_of(profile)} berbahasa Indonesia.
 Konteks proyek: {profile['project_name']}
 Instruksi domain: {profile.get('domain_instructions', '')}
 
@@ -179,7 +186,7 @@ class VLMClient:
         schema = reading_schema(profile)
         messages = [
             {"role": "system", "content": build_system_prompt(profile)},
-            {"role": "user", "content": "Berikut hasil OCR mentah dari satu halaman dokumen tulisan tangan. "
+            {"role": "user", "content": f"Berikut hasil OCR mentah dari satu halaman dokumen {writing_of(profile)}. "
              "Petakan ke skema JSON. Pertahankan ejaan sesuai hasil OCR.\n\n--- OCR ---\n"
              + ocr_text + "\n--- akhir OCR ---\n\nSkema:\n" + json.dumps(schema, ensure_ascii=False)},
         ]

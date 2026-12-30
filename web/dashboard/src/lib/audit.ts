@@ -52,6 +52,18 @@ export function describe({ action, detail: d }: AuditRow, project: (name: string
 				.map((k) => NAMES[k as keyof typeof NAMES] ?? k)
 				.join(', ')
 		);
+	if (action.startsWith('document_type_') && d.type) {
+		const keys = (list?: string[]) => list?.length && list.map((k) => k.replace(/^(head|rows)\./, '').replaceAll('_', ' ')).join(', ');
+		const people = action === 'document_type_reviewers';
+		const [added, removed] = [people ? d.added?.join(', ') : keys(d.added), people ? d.removed?.join(', ') : keys(d.removed)];
+		parts.push(
+			project(d.type),
+			d.version && `versi ${d.version}`,
+			d.active !== undefined && (d.active ? 'dipakai lagi' : 'diarsipkan'),
+			added && `ditambah: ${added}`,
+			removed && `dihapus: ${removed}`
+		);
+	}
 	if (action === 'photo_delete') parts.push(d.retention_days !== undefined && `masa simpan ${count(d.retention_days)} hari`);
 	if (action.startsWith('user_'))
 		parts.push(d.user, d.role && (d.role === 'admin' ? 'administrator' : 'validator'), d.projects?.map(project).join(', '));

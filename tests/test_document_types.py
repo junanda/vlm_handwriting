@@ -35,7 +35,7 @@ async def test_the_database_gives_what_the_file_gave(pool, name):
     assert set(stored["free_text_fields"]) == set(file["free_text_fields"])
     rest = file.keys() - {"output_schema", "validation_rules", "free_text_fields"}
     assert {k: stored[k] for k in rest} == {k: file[k] for k in rest}
-    assert stored.keys() - file.keys() == {"version"}
+    assert stored.keys() - file.keys() == {"version", "active"}
 
 
 async def test_seeding_again_changes_nothing_and_reports_an_edited_file(pool, tmp_path, caplog):
