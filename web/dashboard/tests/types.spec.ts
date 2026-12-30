@@ -18,7 +18,7 @@ test('jenis dokumen: buat invoice, unggah, tinjau nominalnya, ekspor, lalu ubah'
 	await page.getByRole('link', { name: 'Tambah jenis dokumen' }).click();
 	await expect(save(page)).toBeDisabled();
 	await page.getByLabel('Mulai dari').selectOption('Contoh: Invoice');
-	await expect(region(page, 'Pratinjau lembar')).toContainText('Rp1.054.500');
+	await expect(region(page, 'Pratinjau lembar')).toContainText('Rp950.000');
 
 	// A mistake is shown at its field and gets the focus.
 	await region(page, 'Kolom tabel').getByRole('button', { name: 'Tambah kolom' }).click();
@@ -95,7 +95,7 @@ test('jenis dokumen: buat invoice, unggah, tinjau nominalnya, ekspor, lalu ubah'
 	await expect(page.getByText('Invoice disimpan.')).toBeVisible();
 	const now = await (await page.request.get(`${API}/invoice`)).json();
 	expect(now.definition.rows.map((f: { key: string }) => f.key)).toEqual(['nama_barang', 'jumlah', 'satuan', 'harga_satuan', 'total_baris']);
-	expect(now.definition.checks).toHaveLength(3);
+	expect(now.definition.checks).toHaveLength(4);
 });
 
 test('jenis dokumen: dua admin, perubahan yang belum disimpan, dan arsip', async ({ page }) => {

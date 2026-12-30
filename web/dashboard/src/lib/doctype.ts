@@ -170,10 +170,11 @@ export function removeField(form: TypeForm, part: Part, id: number): number {
 }
 
 const f = (key: string, label: string, type: FieldKind = 'teks', required = false): TypeField => ({ key, label, type, required });
+/** Prices include PPN: it is not added to the total, only compared with it when DPP is on the invoice. */
 export const INVOICE: TypeDefinition = {
 	title: 'Invoice',
 	writing: 'cetak',
-	hint: 'Halaman berisi invoice dari penjual. Tabel hanya memuat barang atau jasa yang dibeli; subtotal, diskon, pajak, total, dan pembayaran bukan baris tabel. Jumlah adalah banyaknya barang (qty). Harga satuan adalah harga untuk satu barang. Total baris adalah jumlah dikali harga satuan. Tulis nominal hanya angkanya, tanpa kode atau huruf di belakangnya.',
+	hint: 'Halaman berisi invoice dari penjual. Tabel hanya memuat barang atau jasa yang dibeli; subtotal, diskon, pajak, total, dan pembayaran bukan baris tabel. Jumlah adalah banyaknya barang (qty). Harga satuan adalah harga untuk satu barang. Total baris adalah jumlah dikali harga satuan. Harga sudah termasuk PPN. Subtotal adalah jumlah semua total baris sebelum diskon. DPP adalah total sebelum pajak, dan PPN adalah nominal pajaknya. Tulis nominal hanya angkanya, tanpa kode atau huruf di belakangnya.',
 	head: [
 		f('nomor_invoice', 'Nomor invoice', 'teks', true),
 		f('tanggal', 'Tanggal', 'tanggal', true),
@@ -182,6 +183,7 @@ export const INVOICE: TypeDefinition = {
 		f('pembeli', 'Pembeli'),
 		f('subtotal', 'Subtotal', 'uang'),
 		f('diskon', 'Diskon', 'uang'),
+		f('dpp', 'DPP', 'uang'),
 		f('ppn', 'PPN', 'uang'),
 		f('total', 'Total', 'uang', true)
 	],
@@ -195,7 +197,8 @@ export const INVOICE: TypeDefinition = {
 	checks: [
 		{ kind: 'kali', a: 'jumlah', b: 'harga_satuan', c: 'total_baris' },
 		{ kind: 'jumlah', a: 'total_baris', c: 'subtotal' },
-		{ kind: 'total', a: 'subtotal', b: 'diskon', d: 'ppn', c: 'total' }
+		{ kind: 'total', a: 'subtotal', b: 'diskon', c: 'total' },
+		{ kind: 'total', a: 'dpp', d: 'ppn', c: 'total' }
 	]
 };
 
@@ -207,8 +210,9 @@ const SAMPLES: Record<string, unknown> = {
 	jatuh_tempo: '2027-01-12',
 	subtotal: 965000,
 	diskon: 15000,
-	ppn: 104500,
-	total: 1054500,
+	dpp: 855856,
+	ppn: 94144,
+	total: 950000,
 	nama_barang: ['Kertas A4', 'Tinta printer', 'Map plastik'],
 	jumlah: [10, 4, 25],
 	satuan: ['rim', 'botol', 'buah'],

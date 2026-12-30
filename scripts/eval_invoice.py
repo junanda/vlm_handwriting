@@ -28,7 +28,7 @@ from app.services.pipeline import process_page  # noqa: E402
 
 DATA = ROOT / "dataset" / "training"
 FONT = "/System/Library/Fonts/Supplemental/Arial{}.ttf"
-HEAD = ("nomor_invoice", "tanggal", "jatuh_tempo", "penjual", "pembeli", "subtotal", "diskon", "ppn", "total")
+HEAD = ("nomor_invoice", "tanggal", "jatuh_tempo", "penjual", "pembeli", "subtotal", "diskon", "dpp", "ppn", "total")
 ROWS = ("nama_barang", "jumlah", "satuan", "harga_satuan", "total_baris")
 NAMES = ("penjual", "pembeli", "nama_barang")  # right when nearly the same: a photo cuts names off
 
@@ -44,28 +44,31 @@ INVOICE = {
         "Halaman berisi invoice dari penjual. Tabel hanya memuat barang atau jasa yang dibeli; "
         "subtotal, diskon, pajak, total, dan pembayaran bukan baris tabel. Jumlah adalah banyaknya barang (qty). "
         "Harga satuan adalah harga untuk satu barang. Total baris adalah jumlah dikali harga satuan. "
+        "Harga sudah termasuk PPN. Subtotal adalah jumlah semua total baris sebelum diskon. "
+        "DPP adalah total sebelum pajak, dan PPN adalah nominal pajaknya. "
         "Tulis nominal hanya angkanya, tanpa kode atau huruf di belakangnya."),
     "head": [f("Nomor invoice", required=True), f("Tanggal", "tanggal", True), f("Jatuh tempo", "tanggal"),
-             f("Penjual", required=True), f("Pembeli"), f("Subtotal", "uang"), f("Diskon", "uang"), f("PPN", "uang"),
-             f("Total", "uang", True)],
+             f("Penjual", required=True), f("Pembeli"), f("Subtotal", "uang"), f("Diskon", "uang"), f("DPP", "uang"),
+             f("PPN", "uang"), f("Total", "uang", True)],
     "rows": [f("Nama barang", required=True), f("Jumlah", "angka", True), f("Satuan"), f("Harga satuan", "uang", True),
              f("Total baris", "uang", True)],
     "checks": [{"kind": "kali", "a": "jumlah", "b": "harga_satuan", "c": "total_baris"},
                {"kind": "jumlah", "a": "total_baris", "c": "subtotal"},
-               {"kind": "total", "a": "subtotal", "b": "diskon", "d": "ppn", "c": "total"}]}
+               {"kind": "total", "a": "subtotal", "b": "diskon", "c": "total"},
+               {"kind": "total", "a": "dpp", "d": "ppn", "c": "total"}]}
 
-# (file, how amounts and dates are written, head, rows). Every name here is made up.
+# (file, how amounts and dates are written, head, rows). Every name here is made up. Prices include PPN.
 MADE_UP = [
     ("tiruan-1", lambda n: f"Rp {n:,}".replace(",", "."), "12 Januari 2027", "26 Januari 2027",
-     ("INV/2027/01/0087", "2027-01-12", "2027-01-26", "CV Contoh Sejahtera", "PT Pembeli Contoh", 9650000, 150000, 1045000, 10545000),
+     ("INV/2027/01/0087", "2027-01-12", "2027-01-26", "CV Contoh Sejahtera", "PT Pembeli Contoh", 9650000, 150000, 8558559, 941441, 9500000),
      [("Kertas HVS A4 80 gram", 100, "rim", 55000, 5500000), ("Tinta printer hitam", 40, "botol", 85000, 3400000),
       ("Map plastik", 250, "buah", 3000, 750000)]),
     ("tiruan-2", lambda n: f"{n:,}".replace(",", ".") + ",00", "05/11/2026", "05/12/2026",
-     ("0457-XI-26", "2026-11-05", "2026-12-05", "UD Tiruan Makmur", "Koperasi Contoh Bersama", 38475000, 975000, 4125000, 41625000),
+     ("0457-XI-26", "2026-11-05", "2026-12-05", "UD Tiruan Makmur", "Koperasi Contoh Bersama", 38475000, 975000, 33783784, 3716216, 37500000),
      [("Semen 50 kg", 150, "sak", 68500, 10275000), ("Besi beton 10 mm", 200, "batang", 81000, 16200000),
       ("Cat tembok putih 25 kg", 12, "pail", 1000000, 12000000)]),
     ("tiruan-3", lambda n: f"{n:,}".replace(",", "."), "28-12-2026", "",
-     ("TC-000912", "2026-12-28", None, "Toko Contoh Elektronik", "Budi Contoh", 21505500, None, None, 21505500),
+     ("TC-000912", "2026-12-28", None, "Toko Contoh Elektronik", "Budi Contoh", 21505500, None, None, None, 21505500),
      [("Laptop 14 inci", 1, "unit", 12750000, 12750000), ("Monitor 24 inci", 2, "unit", 1899000, 3798000),
       ("Keyboard", 3, "unit", 275000, 825000), ("Mouse nirkabel", 5, "unit", 149500, 747500),
       ("Kabel HDMI 2 m", 10, "buah", 45000, 450000), ("Printer laser", 1, "unit", 2450000, 2450000),
@@ -98,10 +101,11 @@ def draw(out: Path, written, date: str, due: str, head: tuple, rows: list) -> No
         d.line((90, y + 40, 1150, y + 40), fill="#888", width=2)
         y += 54
     y += 20
-    for name, key in (("Subtotal", "subtotal"), ("Diskon", "diskon"), ("PPN 11%", "ppn"), ("Total", "total")):
-        if h[key] is not None:
-            d.text((800, y), name, font=bold if key == "total" else font, fill="#222")
-            d.text((1150, y), written(h[key]), font=bold if key == "total" else font, fill="#222", anchor="ra")
+    for name, amount in (("Subtotal", h["subtotal"]), ("Diskon", h["diskon"]), ("Total", h["total"]), ("DPP", h["dpp"]),
+                         ("Termasuk PPN 11%", h["ppn"])):
+        if amount is not None:
+            d.text((700, y), name, font=bold if name == "Total" else font, fill="#222")
+            d.text((1150, y), written(amount), font=bold if name == "Total" else font, fill="#222", anchor="ra")
             y += 44
     page.rotate(1.2, fillcolor="#777", expand=True, resample=Image.BICUBIC).filter(ImageFilter.GaussianBlur(0.8)).save(out, quality=70)
 
@@ -112,7 +116,8 @@ def made_up() -> list[dict]:
     items = []
     for name, written, date, due, head, rows in MADE_UP:
         assert all(r[1] * r[3] == r[4] for r in rows) and sum(r[4] for r in rows) == head[5]
-        assert head[5] - (head[6] or 0) + (head[7] or 0) == head[8]
+        assert head[5] - (head[6] or 0) == head[9]
+        assert head[8] is None or head[8] == round(head[9] * 11 / 111) == head[9] - head[7]
         draw(folder / f"{name}.jpg", written, date, due, head, rows)
         items.append({"id": name, "group": "tiruan", "image": str(folder / f"{name}.jpg"), "head": dict(zip(HEAD, head)),
                       "rows": [dict(zip(ROWS, r)) for r in rows]})

@@ -56,8 +56,8 @@ test('jenis dokumen: kunci isian sama dengan server, dan cek hitungan mengikuti 
 	expect(toDefinition(form).checks[0]).toEqual({ kind: 'kali', a: 'banyaknya', b: 'harga_satuan', c: 'total_baris' });
 	expect(removeField(form, 'rows', form.rows[1].id)).toBe(1);
 	expect(removeField(form, 'head', form.head.find((f) => f.label === 'Diskon')!.id)).toBe(0); // a discount is optional
-	expect(toDefinition(form).checks.map((c) => c.kind)).toEqual(['jumlah', 'total']);
-	expect(toDefinition(form).checks[1]).toEqual({ kind: 'total', a: 'subtotal', d: 'ppn', c: 'total' });
+	expect(toDefinition(form).checks.map((c) => c.kind)).toEqual(['jumlah', 'total', 'total']);
+	expect(toDefinition(form).checks[1]).toEqual({ kind: 'total', a: 'subtotal', c: 'total' });
 
 	// A new field with the name a saved one had before it was renamed.
 	const saved = toForm(INVOICE);
