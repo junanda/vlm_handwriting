@@ -38,7 +38,7 @@ Satu aplikasi web untuk admin dan validator: mengunggah foto, memantau proses, m
 
 - Menggantikan PWA petugas. Unggah tanpa sinyal tetap di `/app/`.
 - Melatih atau mengunduh model, dan menyalakan atau mematikan server model.
-- Mengubah skema proyek (`schemas/*.json`) dari UI.
+- ~~Mengubah skema proyek dari UI.~~ Sekarang termasuk; lihat [rencana jenis dokumen](rencana-jenis-dokumen.md).
 - Layanan cloud. Foto dan data tidak boleh keluar dari server.
 
 ## 4. Pengguna

@@ -372,7 +372,7 @@ Semua pengaturan dibaca dari environment di `app/config.py`. Pola, server, model
 
 ## Menambah proyek baru
 
-Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat API atau worker dijalankan ulang. Setelah masuk, isi database yang dipakai: mengubah file yang sama tidak berpengaruh lagi. Mengubahnya dari dashboard sedang dikerjakan, lihat [rencananya](docs/rencana-jenis-dokumen.md). File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode. File dengan aturan yang tidak dikenal `app/domain/document_type.py` ditolak saat mulai.
+Satu jenis dokumen = satu file di `schemas/`, yang dimasukkan ke database saat API atau worker dijalankan ulang. Setelah masuk, isi database yang dipakai: mengubah file yang sama tidak berpengaruh lagi. Mengubah dan menambahnya sudah bisa lewat API `/v1/admin/document-types`; page-nya di dashboard sedang dikerjakan, lihat [rencananya](docs/rencana-jenis-dokumen.md). File itu berisi JSON Schema output, daftar jenis dokumen, aturan validasi (tanggal, regex, rentang, tekanan darah, wajib isi), dan instruksi domain untuk model. Tambahkan `"queue_priority": "high"` bila halamannya harus didahulukan, `"self_consistency": true` bila setiap halaman perlu dibaca dua kali, dan `"photo_retention_days"` bila fotonya perlu dihapus lebih cepat atau disimpan terus (`null`). Tidak perlu mengubah kode. File dengan aturan yang tidak dikenal `app/domain/document_type.py` ditolak saat mulai.
 
 ## Struktur
 
@@ -395,6 +395,7 @@ app/
     intake.py           langkah akhir upload: cek gambar, catat, masukkan antrean
     review.py           hak akses, cek koreksi, syarat keputusan
     export.py           ekspor data ke CSV dan JSON
+    document_types.py   tambah, ubah, dan arsipkan jenis dokumen; validator yang boleh mengecek
     requeue.py          antrekan ulang halaman yang gagal dibaca
     retention.py        penghapusan foto dan kejadian proses sesuai retensi
     monitor.py          ringkasan, kesehatan sistem, dan konfigurasi untuk dashboard

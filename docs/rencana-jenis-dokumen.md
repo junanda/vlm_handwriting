@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 dan 2 selesai.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 3 selesai.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
@@ -64,7 +64,7 @@ Contoh `definition`:
 ## 4. Aturan
 
 1. **Halaman lama tidak berubah.** Setiap halaman ditampilkan, dicek, dan diekspor dengan versi yang dipakai saat dibaca. Halaman yang diantrekan ulang memakai versi terbaru.
-2. **Kunci dan jenis isian dikunci setelah disimpan.** Labelnya boleh diganti. Untuk mengganti jenisnya, hapus isian lalu buat yang baru, supaya satu kolom tidak berisi angka dan teks sekaligus.
+2. **Kunci dan jenis isian dikunci setelah disimpan.** Labelnya boleh diganti. Untuk mengganti jenisnya, hapus isian lalu buat yang baru, supaya satu kolom tidak berisi angka dan teks sekaligus. Bila namanya sama, server memberi kunci baru, misalnya `harga_2`.
 3. **Tidak ada hapus permanen.** Jenis yang tidak dipakai diarsipkan: hilang dari Unggah, tetapi halamannya tetap bisa dibuka. Foto yang telanjur menunggu di HP petugas tetap diterima.
 4. **Hanya admin** yang bisa membuat dan mengubah. Setiap perubahan dicatat di Audit.
 5. **Dua admin tidak saling menimpa.** Simpan ditolak bila versinya sudah berubah.
@@ -107,7 +107,7 @@ Contoh `definition`:
 | `GET /v1/admin/document-types` | Daftar, jumlah halaman, versi |
 | `GET /v1/admin/document-types/{name}` | Definisi dan riwayat versi |
 | `POST /v1/admin/document-types` | Buat baru |
-| `POST /v1/admin/document-types/{name}/versions` | Simpan versi baru |
+| `POST /v1/admin/document-types/{name}/versions` | Simpan versi baru. Isian yang salah dijawab per isian: `{"path": "rows[2].mask", "message"}` |
 | `POST /v1/admin/document-types/{name}/archive` | Arsipkan atau pakai lagi |
 | `POST /v1/admin/document-types/{name}/reviewers` | Atur validator yang boleh mengecek |
 | `POST /v1/admin/document-types/test`, `GET .../test/{id}` | Uji satu foto dengan definisi yang belum disimpan |

@@ -196,7 +196,7 @@ Saat API, worker, atau perintah di server mulai, file `schemas/*.json` yang jeni
 | `name` | text | Kunci utama bersama `version`, sama dengan `pages.profile` |
 | `version` | integer | Mulai dari 1, naik satu setiap perubahan |
 | `definition` | jsonb | Judul, petunjuk untuk model, isian kepala (`head`), dan kolom tabel (`rows`). Isian disimpan sebagai array karena JSONB tidak menjaga urutan kunci objek |
-| `active` | boolean | `false` berarti diarsipkan. Belum dipakai |
+| `active` | boolean | `false` berarti diarsipkan: tidak bisa dipilih untuk unggahan baru, tetapi halamannya tetap bisa dibuka |
 | `created_by` | text | Admin yang menyimpan, atau `system` untuk isi awal |
 | `created_at` | timestamp with time zone | Waktu disimpan |
 
@@ -252,7 +252,7 @@ Siapa melakukan apa. Trigger menolak UPDATE dan DELETE, dan tiap baris membawa h
 | `prev_hash` | text | Hash baris sebelumnya |
 | `hash` | text | SHA-256 dari `prev_hash` dan isi baris ini |
 
-Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `requeue`, `export`, `config_change`, `config_test`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
+Tindakan: `login`, `login_failed`, `logout`, `view`, `upload`, `approve`, `rephoto`, `photo_delete`, `requeue`, `export`, `config_change`, `config_test`, `document_type_save`, `document_type_archive`, `document_type_reviewers`, `user_add`, `user_passwd`, `user_disable`, `clock_synced`, `clock_unsynced`, `clock_unknown`.
 
 ## Trigger
 
