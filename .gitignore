@@ -14,6 +14,7 @@ secrets/
 
 # downloaded training data (large, third-party license)
 dataset/training/
+dataset/receipts/
 
 # local tooling, not part of the project
 .claude/
