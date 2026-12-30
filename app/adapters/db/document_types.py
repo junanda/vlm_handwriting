@@ -70,6 +70,11 @@ async def reviewers(pool, name: str) -> list:
                                WHERE role = 'reviewer' AND active ORDER BY username""", name)
 
 
+async def validators(pool) -> list[str]:
+    return [r["username"] for r in await pool.fetch(
+        "SELECT username FROM users WHERE role = 'reviewer' AND active ORDER BY username")]
+
+
 async def set_reviewers(pool, name: str, usernames: list[str], *, by: str) -> None:
     """Exactly these active validators may open the type. Their other types stay as they are."""
     async with pool.acquire() as conn, conn.transaction():

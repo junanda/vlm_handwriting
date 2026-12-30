@@ -149,6 +149,7 @@ def to_profile(name: str, version: int, d: dict) -> dict:
     try:
         money = [path for path, f in _paths(d) if f["type"] == "uang"]
         checks = _checks(d)
+        labels = {path: f["label"] for path, f in _paths(d) if f.get("label")}
         return {
             "profile_name": name,
             "version": version,
@@ -162,6 +163,7 @@ def to_profile(name: str, version: int, d: dict) -> dict:
             "output_schema": _output_schema(d),
             **({"reading_schema": _output_schema(d, reading=True), "money_fields": money} if money else {}),
             **({"checks": checks} if checks else {}),
+            **({"labels": labels} if labels else {}),
             "validation_rules": [{"path": path} | rule for path, f in _paths(d) if (rule := _rule(f))],
             "free_text_fields": [path for path, f in _paths(d) if f.get("free")],
         }

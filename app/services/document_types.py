@@ -55,11 +55,12 @@ def _fields(d: dict) -> set[str]:
     return {f"{part}.{f['key']}" for part in ("head", "rows") for f in d[part]}
 
 
-async def _save(pool, username: str, name: str, base: int, sent: dict, earlier: list) -> int:
+async def _save(pool, username: str, name: str, base: int, sent: dict, earlier: list, *, taken: bool = False) -> int:
+    """`taken`: another type already has the name that this new one would get."""
     d = tidy(sent, [r["definition"] for r in earlier])
     errors = problems(d)
     titles = {r["definition"]["title"].casefold() for r in await store.newest_rows(pool) if r["name"] != name}
-    if d["title"].casefold() in titles:
+    if taken or d["title"].casefold() in titles:
         errors.insert(0, {"path": "title", "message": "Nama ini sudah dipakai jenis dokumen lain."})
     if errors:
         raise Invalid("ada isian yang perlu diperbaiki", errors)
@@ -80,10 +81,8 @@ async def _save(pool, username: str, name: str, base: int, sent: dict, earlier: 
 async def create(pool, username: str, sent: dict) -> str:
     """Returns the name of the new type, made from its title and never changed afterwards."""
     name = slug(sent["title"])
-    if name and (name == "lainnya" or await store.versions(pool, name)):
-        raise Invalid("ada isian yang perlu diperbaiki",
-                      [{"path": "title", "message": "Nama ini sudah dipakai jenis dokumen lain."}])
-    await _save(pool, username, name, 0, sent, [])
+    taken = bool(name) and (name == "lainnya" or bool(await store.versions(pool, name)))
+    await _save(pool, username, name, 0, sent, [], taken=taken)
     return name
 
 

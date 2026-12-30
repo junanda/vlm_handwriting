@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ..adapters.db import audit, document_types, pages
+from ..domain.document_type import label_of
 from .review import model_data
 
 MAX_PAGES = 5000
@@ -76,6 +77,16 @@ def columns(profiles: list[dict], items: list[dict]) -> tuple[list[str], list[st
     return list(header), list(row)
 
 
+def headings(profiles: list[dict], place: str, keys: list[str]) -> list[str]:
+    """The label of each field, the newest one first. Two fields with one label (a field removed and made again with
+    another type) are told apart by their keys."""
+    labels = {}
+    for profile in reversed(profiles):
+        labels |= profile.get("labels", {})
+    names = [labels.get(f"{place}.{k}") or label_of(k) for k in keys]
+    return [safe(f"{n} ({k})" if names.count(n) > 1 else n) for n, k in zip(names, keys)]
+
+
 def local(iso: str | None) -> str:
     return datetime.fromisoformat(iso).astimezone().strftime("%Y-%m-%d %H:%M") if iso else ""
 
@@ -84,8 +95,8 @@ def to_csv(items: list[dict], profiles: list[dict]) -> bytes:
     header, row = columns(profiles, items)
     out = io.StringIO()
     write = csv.writer(out, delimiter=";", lineterminator="\r\n").writerow
-    write(PAGE_COLUMNS + [k.replace("_", " ").capitalize() for k in header] + ["Baris"]
-          + [k.replace("_", " ").capitalize() for k in row])
+    write([*PAGE_COLUMNS, *headings(profiles, "header_context", header), "Baris",
+           *headings(profiles, "extracted_records[]", row)])
     for p in items:
         d = p["data"]
         start = [p["page_id"], local(p["created_at"]), GATES.get(p["gate"], ""),
@@ -131,7 +142,7 @@ async def export(pool, username: str, *, fmt: str, visible: list[str] | None, **
     items = [i for r in rows if (i := item_of(r, profile_of(r)))]
     books = {i["profile"] for i in items}
     if fmt == "csv" and len(books) > 1:
-        raise ExportRefused("kolom tiap jenis buku berbeda; pilih satu jenis buku untuk CSV")
+        raise ExportRefused("kolom tiap jenis dokumen berbeda; pilih satu jenis dokumen untuk CSV")
     now = datetime.now().astimezone()
     used = {k: v.isoformat() if isinstance(v, datetime) else v for k, v in filters.items() if v is not None}
     if visible is not None:

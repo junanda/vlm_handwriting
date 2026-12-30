@@ -38,6 +38,12 @@ ROWS = [{"jam": jam, "aktivitas_atau_temuan": what, "status": "Normal", "tindak_
         for jam, what in [("07:00", "Cek suhu trafo"), ("09:30", "Cek oli"), ("13:15", "Bersihkan panel")]]
 
 
+# The second row does not add up: 4 x 85.000 is 340.000.
+INVOICE = {"nomor_invoice": "INV-0012", "tanggal": "2026-12-29", "jatuh_tempo": None, "penjual": "Toko Contoh", "pembeli": None,
+           "subtotal": 890000, "diskon": None, "ppn": None, "total": 890000}
+INVOICE_ROWS = [{"nama_barang": what, "jumlah": n, "satuan": None, "harga_satuan": price, "total_baris": total, "field_flags": []}
+                for what, n, price, total in [("Kertas A4", 10, 55000, 550000), ("Tinta printer", 4, 85000, 840000)]]
+
 failures: dict[str, int] = {}
 
 
@@ -49,6 +55,11 @@ def read(path, profile, s, note):
         failures[path] = failures.get(path, 0) + 1
         raise OSError("foto tidak bisa dibuka")
     note("read", 0.4)
+    if profile["profile_name"] == "invoice":
+        envelope = fake_envelope("red", reasons=["extracted_records[1].total_baris: 4 × 85.000 = 340.000, tetapi tertulis 840.000"])
+        envelope["document_metadata"] |= {"document_type": "invoice", "page_number_detected": 1}
+        return envelope | {"model": "model-tiruan", "pipeline": "pola1", "header_context": INVOICE,
+                           "extracted_records": [dict(r) for r in INVOICE_ROWS]}
     dark = shade < 100
     envelope = fake_envelope("yellow", reasons=["extracted_records[1].jam: OCR ragu membaca '9'"]) if dark else fake_envelope()
     envelope["document_metadata"] |= {"document_type": "logbook_harian_teknisi", "page_number_detected": 7}

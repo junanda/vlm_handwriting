@@ -95,7 +95,7 @@ async def test_csv_holds_one_kind_of_book(admin, pool, settings):
     await done_page(pool, settings)
     await done_page(pool, settings, profile="catatan_kesehatan")
     r = await admin.get(URL, params={"format": "csv"})
-    assert r.status_code == 422 and "satu jenis buku" in r.json()["detail"]
+    assert r.status_code == 422 and "satu jenis dokumen" in r.json()["detail"]
     assert not await exports(pool)
     assert table(await admin.get(URL, params={"format": "csv", "profile": "logbook_operasional"}))
     assert len((await admin.get(URL, params={"format": "json"})).json()["pages"]) == 2

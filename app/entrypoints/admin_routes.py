@@ -23,6 +23,7 @@
     GET  /v1/admin/config/test/{id}   its progress and result
     GET  /v1/admin/document-types     every type with its version and number of pages
     POST /v1/admin/document-types     a definition: a new type
+    GET  /v1/admin/validators         names of the active validators, to choose from for a new type
     GET  /v1/admin/document-types/{name}            ?version=: the definition, its versions, and who may check it
     POST /v1/admin/document-types/{name}/versions   {"base_version", "definition"}
     POST /v1/admin/document-types/{name}/archive    {"base_version", "active": false} or true to use it again
@@ -182,7 +183,7 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
                           pool=Depends(db), ch=Depends(mq)):
         profiles = await document_types.latest(pool)
         if profile not in profiles or not users.can_open(user, profile):
-            raise HTTPException(422, "jenis buku tidak dikenal atau bukan proyek Anda")
+            raise HTTPException(422, "jenis dokumen tidak dikenal atau bukan proyek Anda")
         if not profiles[profile]["active"]:
             raise HTTPException(422, "jenis dokumen ini sudah diarsipkan")
         view, is_new = await upload.receive(s, pool, ch, file, profiles[profile], str(uuid.uuid4()))
@@ -310,6 +311,10 @@ def add_routes(app: FastAPI, s: Settings, db, mq) -> None:
     @app.post("/v1/admin/document-types", status_code=201, dependencies=[Depends(session.json_only)])
     async def type_create(body: TypeDefinition, user=Depends(admin), pool=Depends(db)):
         return await types.view(pool, await types.create(pool, user["username"], body.model_dump()))
+
+    @app.get("/v1/admin/validators", dependencies=[Depends(admin)])
+    async def validator_names(pool=Depends(db)):
+        return await document_types.validators(pool)
 
     @app.get("/v1/admin/document-types/{name}", dependencies=[Depends(admin)])
     async def type_view(name: str, version: int | None = None, pool=Depends(db)):

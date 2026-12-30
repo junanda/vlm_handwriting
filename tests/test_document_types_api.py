@@ -13,6 +13,8 @@ from app.entrypoints.worker import run_page
 
 from .conftest import add_page, fake_envelope
 from .test_admin import PW, admin, login, reviewer, upload  # noqa: F401
+from .test_export import table
+from .test_review import done_page
 
 URL = "/v1/admin/document-types"
 PAGES = "/v1/admin/pages"
@@ -75,6 +77,8 @@ async def test_the_first_types_can_be_edited_without_losing_anything(admin, pool
     r = await save(admin, name, 1, d | {"hint": "Petunjuk baru"})
     assert r.status_code == 200 and r.json()["version"] == 2
     after = (await document_types.latest(pool))[name]
+    labels = after.pop("labels")
+    assert labels[f"header_context.{d['head'][0]['key']}"] == d["head"][0]["label"] and len(labels) == len(d["head"] + d["rows"])
     assert after == before | {"version": 2, "schema_version": "2", "domain_instructions": "Petunjuk baru"}
 
 
@@ -132,6 +136,8 @@ async def test_names_are_not_used_twice(admin):  # noqa: F811
     await admin.post(URL, json=INVOICE)
     for title in ("invoice", " INVOICE! ", "Lainnya"):
         assert [p for p, _ in await errors(await admin.post(URL, json=changed(INVOICE, title=title)))] == ["title"]
+    # Told together with the other mistakes, not one after the other.
+    assert [p for p, _ in await errors(await admin.post(URL, json=changed(INVOICE, head=[f("")], checks=[])))] == ["title", "head[0].label"]
     d = (await admin.get(f"{URL}/logbook_operasional")).json()["definition"]
     assert await errors(await save(admin, "logbook_operasional", 1, d | {"title": "Invoice"})) == [
         ("title", "Nama ini sudah dipakai jenis dokumen lain.")]
@@ -183,6 +189,38 @@ async def test_who_may_check_a_type(admin, pool, make_client, settings):  # noqa
     assert await pool.fetchval("SELECT count(*) FROM audit_log") == n  # nothing changed, nothing logged
 
 
+async def test_the_form_and_the_export_use_the_labels(admin, pool, settings):  # noqa: F811
+    await admin.post(URL, json=changed(INVOICE, checks=[]))
+    read = {"document_type": "invoice", "page_number_detected": 1,
+            "header_context": {"nomor_invoice": "A1", "tanggal": "2026-12-29", "subtotal": None, "total": 1500000},
+            "extracted_records": [{"nama_barang": "Kertas", "jumlah": 2, "harga_satuan": 55000, "total_baris": 110000,
+                                   "satuan": "rim", "field_flags": []}]}
+    pid = await done_page(pool, settings, profile="invoice", data=read)
+    await pool.execute("UPDATE pages SET profile_version = 1 WHERE page_id = $1", pid)
+    shown = (await admin.get(f"/v1/review/pages/{pid}")).json()["profile"]
+    assert shown["labels"]["extracted_records[].harga_satuan"] == "Harga satuan"
+    assert shown["money_fields"] == ["header_context.subtotal", "header_context.total", "extracted_records[].harga_satuan",
+                                     "extracted_records[].total_baris"]
+
+    # Another label for one field, and "Jumlah" made again as money: two columns with one name.
+    d = (await admin.get(f"{URL}/invoice")).json()["definition"]
+    d["rows"][2]["label"] = "=Harga per buah"
+    d["rows"][1] = f("Jumlah", "uang")
+    assert (await save(admin, "invoice", 1, d)).status_code == 200
+    (line,) = table(await admin.get("/v1/admin/export", params={"format": "csv", "profile": "invoice"}))
+    assert line["Total"] == "1500000" and line["'=Harga per buah"] == "55000"
+    assert (line["Jumlah (jumlah)"], line["Jumlah (jumlah_2)"]) == ("2", "")
+    old = (await admin.get(f"/v1/review/pages/{pid}")).json()["profile"]
+    assert old["labels"]["extracted_records[].harga_satuan"] == "Harga satuan"  # as it was read
+
+
+async def test_validators_to_choose_from(admin, pool):  # noqa: F811
+    for name in ("sari", "dimas", "lama"):
+        await users.add_user(pool, name, PW, "reviewer", [])
+    await users.disable_user(pool, "lama")
+    assert (await admin.get("/v1/admin/validators")).json() == ["dimas", "sari"]
+
+
 async def test_changes_are_audited(admin, pool):  # noqa: F811
     await admin.post(URL, json=changed(INVOICE, rows=[], checks=[]))
     d = (await admin.get(f"{URL}/invoice")).json()["definition"]
@@ -202,7 +240,9 @@ async def test_admins_only(client, reviewer):  # noqa: F811
              ("POST", "/logbook_operasional/archive"), ("POST", "/logbook_operasional/reviewers")]
     for method, path in calls:
         assert (await reviewer.request(method, URL + path, json={} if method == "POST" else None)).status_code == 403
+    assert (await reviewer.get("/v1/admin/validators")).status_code == 403
     client.cookies.clear()
+    assert (await client.get("/v1/admin/validators")).status_code == 401
     for method, path in calls:
         assert (await client.request(method, URL + path, json={} if method == "POST" else None)).status_code == 401
     assert (await client.post(URL, content="{}", headers={"content-type": "text/plain"})).status_code == 415
