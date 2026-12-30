@@ -182,20 +182,25 @@ Diuji 30 Desember 2026 dengan Qwen3-VL-4B-Instruct-4bit di Mac, Pola 1, dan cont
 
 | Kelompok | Sebelum | Sesudah perbaikan |
 | :-- | --: | --: |
-| 3 invoice rupiah tiruan | 92 dari 92 isian | 92 dari 92 |
-| 10 foto nota Malaysia, termasuk pajak | 106 dari 156 | 131 dari 156 |
-| 14 struk belanja luar negeri | 54 dari 172 | 106 dari 172 |
+| 3 invoice rupiah tiruan | 92 dari 92 isian | 94 dari 95 |
+| 10 foto nota Malaysia, termasuk pajak | 106 dari 156 | 140 dari 156 |
+| 14 struk belanja luar negeri | 54 dari 172 | 102 dari 172 |
 
-Di 10 foto itu, tanggal, penjual, pajak, dan total benar semua, dan nomor invoice 9 dari 10. Yang lemah adalah tabel: total baris benar 12 dari 24, antara lain karena kode pajak yang menempel (`15.00 SR`) dikosongkan dan ditandai, tidak ditebak. Tidak ada halaman yang salah baca tetapi hijau.
+Invoice tiruan digambar ulang dengan harga termasuk PPN dan baris DPP, jadi jumlah isiannya bertambah.
+
+Di 10 foto itu, tanggal, penjual, dan total benar semua, nomor invoice dan pajak masing-masing 9 dari 10, dan total baris 22 dari 24. Struk panjang masih lemah: baris yang bukan barang ikut masuk tabel, atau jawabannya terpotong. Dari 27 halaman, 4 hijau, dan 2 di antaranya punya satu isian yang salah (lihat batasnya).
 
 Yang diubah karena percobaan ini:
 
 - Jawaban model yang terpotong tidak lagi dibuang semua. Bagian yang utuh dipakai, dan halamannya tetap merah. Mengubah suhu, penalti pengulangan, atau ukuran gambar tidak mencegahnya dengan andal.
 - Halaman yang tabelnya tidak terbaca menjadi kuning kalau jenis dokumennya punya kolom wajib. Sebelumnya bisa hijau.
 - Petunjuk di contoh "Invoice" menjelaskan apa yang masuk tabel dan arti jumlah, harga satuan, dan total baris.
+- Pemilik proyek memastikan harga di invoice sudah termasuk PPN. Cek hitungan contoh "Invoice" sekarang subtotal − diskon = total dan DPP + PPN = total. Isian DPP ditambahkan karena tanpa itu model mengambil DPP sebagai PPN dan halamannya tetap hijau.
 
 Batasnya:
 
 - Angka rupiah berasal dari gambar buatan komputer yang bersih. Ketepatan pada foto sungguhan belum diketahui.
 - Petunjuk dan perbaikan dipilih setelah melihat hasil gambar yang sama, dan jawabannya diketik dari gambar tanpa diperiksa orang kedua. Angka "sesudah" bisa sedikit terlalu bagus.
-- Cek hitungan contoh "Invoice" menganggap pajak ditambahkan di atas subtotal. Nota yang harganya sudah termasuk pajak menjadi merah walau terbaca benar.
+- Kalau DPP tidak tertulis, model bisa menyalin total ke DPP. PPN yang terlewat atau terbaca 0 lalu cocok dengan hitungannya, jadi halamannya bisa hijau. Ini terjadi di dua halaman: di satu halaman hanya DPP yang salah, di halaman lain PPN 0,99 terbaca 0.
+- Invoice yang pajaknya ditambahkan di atas subtotal, atau yang memakai DPP nilai lain (DPP + PPN tidak sama dengan total), menjadi merah walau terbaca benar. Untuk penjual seperti itu, ubah cek hitungannya di page Jenis dokumen.
+- Jenis "Invoice" yang sudah disimpan tidak ikut berubah kalau contohnya berubah.
