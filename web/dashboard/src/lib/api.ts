@@ -38,8 +38,9 @@ export async function api<T>(path: string, body?: unknown, method = body === und
 	try {
 		res = await fetch(path, {
 			method,
-			headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body)
+			// A form carries a file; the server takes it only with this header, which another site cannot send.
+			headers: body === undefined ? {} : body instanceof FormData ? { 'X-Requested-With': 'dashboard' } : { 'Content-Type': 'application/json' },
+			body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body)
 		});
 	} catch {
 		throw errorFrom(0, null);

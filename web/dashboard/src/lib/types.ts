@@ -302,3 +302,12 @@ export interface TypeError {
 	path: string;
 	message: string;
 }
+
+/** One photo read with a document type that is not saved yet. */
+export interface TypeTrial {
+	test_id: string;
+	status: ConfigTrial['status'];
+	error: string | null;
+	profile: Pick<PageDetail['profile'], 'output_schema' | 'labels' | 'money_fields'>;
+	result: ConfigTrial['result'];
+}

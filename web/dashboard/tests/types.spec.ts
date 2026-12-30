@@ -30,6 +30,21 @@ test('jenis dokumen: buat invoice, unggah, tinjau nominalnya, ekspor, lalu ubah'
 	await item(page, 'Kolom tabel', 5).getByRole('button', { name: 'Hapus Kode barang' }).click();
 	await expect(page.getByText('Kode barang dihapus.')).toBeVisible();
 	await page.getByLabel('rina').check();
+
+	// Tried on a photo before it is saved.
+	const trial = region(page, 'Uji dengan satu foto');
+	await trial.locator('input[type=file]').setInputFiles({ name: 'surat.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+	await trial.getByRole('button', { name: 'Uji', exact: true }).click();
+	await expect(trial.getByRole('alert')).toContainText('bukan gambar');
+	await trial.locator('input[type=file]').setInputFiles(await photo(page, 'uji.jpg', 200));
+	await trial.getByRole('button', { name: 'Uji', exact: true }).click();
+	await expect(trial.getByText('2 baris tabel')).toBeVisible({ timeout: 15_000 });
+	await expect(trial.getByRole('cell', { name: /^Rp840\.000/ })).toContainText('tetapi tertulis 840.000');
+	await expect(trial.getByRole('img', { name: 'Foto yang diuji' })).toBeVisible();
+	await page.screenshot({ path: test.info().outputPath('uji.png'), fullPage: true });
+	await page.getByLabel(/Petunjuk untuk model/).fill('Invoice dari penjual.');
+	await expect(trial.getByText('sebelum perubahan terakhir')).toBeVisible();
+	expect((await (await page.request.get('/v1/admin/pages?profile=invoice')).json()).total).toBe(0);
 	await save(page).click();
 	await expect(page.getByText('Invoice disimpan. Sudah bisa dipilih di Unggah.')).toBeVisible();
 

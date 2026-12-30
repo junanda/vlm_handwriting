@@ -35,7 +35,7 @@
 	<div class="page-head">
 		<div>
 			<h1>Jenis dokumen baru</h1>
-			<p>Tentukan data yang diambil, lalu simpan.</p>
+			<p>Tentukan data yang diambil, uji dengan satu foto, lalu simpan.</p>
 		</div>
 	</div>
 	{#if error}

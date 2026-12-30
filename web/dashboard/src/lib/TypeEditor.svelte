@@ -25,6 +25,7 @@
 	import { session } from './session.svelte';
 	import { count, dateTime, sentence } from './text';
 	import TypePreview from './TypePreview.svelte';
+	import TypeTrial from './TypeTrial.svelte';
 	import type { TypeCheck, TypeError, TypeRow, TypeView } from './types';
 
 	/** `view` is empty for a new type. The parent makes a new editor for every version. */
@@ -378,6 +379,21 @@
 			{/if}
 		</section>
 
+		<TypeTrial
+			name={view?.name}
+			definition={JSON.stringify(toDefinition(form))}
+			valid={() => {
+				touched();
+				errors = numberErrors(form);
+				if (errors.length) showErrors();
+				return !errors.length;
+			}}
+			onrefused={(found) => {
+				errors = found;
+				showErrors();
+			}}
+		/>
+
 		{#if view}
 			<section class="card" aria-labelledby="history-title">
 				<h2 id="history-title">Riwayat versi</h2>
@@ -425,7 +441,7 @@
 		<div class="save">
 			<p class={errors.length || problem ? 'error' : 'muted'} role="status">
 				{#if problem}{problem}
-				{:else if errors.length}Belum bisa disimpan. Periksa isian yang ditandai merah.
+				{:else if errors.length}Periksa isian yang ditandai merah.
 				{:else if said}{said}
 				{:else if dirty}Ada perubahan yang belum disimpan.
 				{:else}Belum ada perubahan.{/if}
@@ -502,7 +518,7 @@
 		font-weight: 600;
 	}
 	.rule select {
-		flex: 1 1 96px;
+		flex: 1 1 128px;
 		width: auto;
 		min-width: 0;
 	}

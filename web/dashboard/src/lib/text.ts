@@ -100,6 +100,7 @@ export const ACTIONS: Record<string, string> = {
 	document_type_save: 'menyimpan jenis dokumen',
 	document_type_archive: 'mengarsipkan atau memakai lagi jenis dokumen',
 	document_type_reviewers: 'mengatur validator jenis dokumen',
+	document_type_test: 'menguji jenis dokumen dengan satu foto',
 	user_add: 'membuat akun',
 	user_passwd: 'mengganti password akun',
 	user_disable: 'menonaktifkan akun',
