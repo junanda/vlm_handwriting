@@ -173,7 +173,7 @@ const f = (key: string, label: string, type: FieldKind = 'teks', required = fals
 export const INVOICE: TypeDefinition = {
 	title: 'Invoice',
 	writing: 'cetak',
-	hint: 'Halaman berisi invoice dari penjual.',
+	hint: 'Halaman berisi invoice dari penjual. Tabel hanya memuat barang atau jasa yang dibeli; subtotal, diskon, pajak, total, dan pembayaran bukan baris tabel. Jumlah adalah banyaknya barang (qty). Harga satuan adalah harga untuk satu barang. Total baris adalah jumlah dikali harga satuan. Tulis nominal hanya angkanya, tanpa kode atau huruf di belakangnya.',
 	head: [
 		f('nomor_invoice', 'Nomor invoice', 'teks', true),
 		f('tanggal', 'Tanggal', 'tanggal', true),
