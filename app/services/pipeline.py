@@ -13,7 +13,7 @@ from ..domain.events import ERROR, INFO, Note, kind_of, no_note
 from ..domain.money import read_amounts
 from ..domain.normalize import normalize
 from ..domain.reading import CallResult, PageReader
-from ..domain.validator import Issue, diff_leaves, review_gate, validate
+from ..domain.validator import Issue, diff_leaves, review_gate, unproven_parts, validate
 
 ENVELOPE_VERSION = "2.0"
 MakeReader = Callable[[Settings], PageReader]  # called once per model server
@@ -39,8 +39,11 @@ def build_envelope(image_path: str, profile: dict, data: dict, calls: list[CallR
     """unread: a doubt for each amount in `data` that is empty because it could not be read."""
     primary = calls[0] if calls else None
     mean_prob = primary.mean_token_prob if primary else None
-    report = validate(data, profile, mean_prob, unread={i.path for i in unread or []})
+    unread_paths = {i.path for i in unread or []}
+    report = validate(data, profile, mean_prob, unread=unread_paths)
     report.issues.extend([*(unread or []), *(extra_issues or [])])
+    # Here and not in validate(): a reviewer may approve an invoice without tax.
+    report.issues.extend(unproven_parts(data, profile.get("checks", []), unread_paths))
     # Rules on rows say nothing when there are no rows, and a missed table must not pass as green. Only a doubt about the
     # reading: a reviewer may approve a page without rows.
     if primary and primary.data is not None and not data.get("extracted_records") and _needs_rows(profile):

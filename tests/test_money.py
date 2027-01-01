@@ -63,13 +63,13 @@ def reasons(env):
     ("Rp1.500.000,=", 1500000), ("IDR 1.500.000", 1500000), ("1 500 000", 1500000), ("1500000", 1500000),
     ("1.500.000,50", 1500000.5), ("1.500.000,00", 1500000), ("1,500,000", 1500000), ("1,500,000.00", 1500000),
     ("55.000", 55000), ("55,000", 55000), ("500", 500), ("0", 0), ("-15.000", -15000), ("(15.000)", -15000),
-    ("- Rp 15.000", -15000), ("Rp -15.000", -15000), (1500000, 1500000), (1500000.0, 1500000), (1500000.5, 1500000.5)])
+    ("- Rp 15.000", -15000), ("15.00 SR", 15), ("260.10 SR", 260.1), ("1.500.000ZRL", 1500000), ("-2.78 SR", -2.78), ("Rp -15.000", -15000), (1500000, 1500000), (1500000.0, 1500000), (1500000.5, 1500000.5)])
 def test_amounts(text, amount):
     got = to_amount(text)
     assert got == amount and type(got) is type(amount)
 
 
-@pytest.mark.parametrize("text", ["1.5", "1.5?0.000", "1.500.00", "15.00.000", "5 jt", "dua juta", "?", "1.500.000,5",
+@pytest.mark.parametrize("text", ["1.5", "1.5?0.000", "1.500.00", "15.00.000", "5 jt", "1.500 rb", "500 K", "23.99 E", "1.5 SR", "SR", "dua juta", "?", "1.500.000,5",
                                   "1.500.000/2", "", 1.5, 55.0, True])
 def test_amounts_that_are_not_certain(text):
     assert to_amount(text) is None
@@ -128,6 +128,27 @@ def test_when_the_reviewer_leaves_it_empty_it_is_required(read):
 ])
 def test_empty_parts_and_rounding(read, head, gate):
     assert reasons(read(written(**head)))[0] == gate
+
+
+SPLIT = [{"kind": "total", "a": "subtotal", "b": "diskon", "c": "total"}, {"kind": "total", "a": "dpp", "d": "ppn", "c": "total"}]
+
+
+@pytest.mark.parametrize("head, gate", [
+    ({"dpp": "855.856", "ppn": "94.144"}, "green"),
+    ({"dpp": "950.000", "ppn": "0"}, "yellow"), ({"dpp": "950.000", "ppn": None}, "yellow"),
+    ({"dpp": None, "ppn": None}, "green"),  # no tax on the invoice
+    ({"dpp": "855.856", "ppn": None}, "red"),
+])
+def test_a_tax_that_may_be_missed_is_yellow_but_can_be_approved(read, head, gate):
+    definition = copy.deepcopy(INVOICE) | {"checks": SPLIT}
+    definition["head"].append(field("dpp", "uang"))
+    profile = to_profile("invoice", 1, definition)
+    env = read(written(**{"total": "950.000"} | head), profile)
+    assert reasons(env)[0] == gate
+    if gate == "yellow":
+        assert reasons(env)[1] == ["header_context.ppn: kosong atau 0, mungkin terlewat; cocokkan dengan foto"]
+        data = review.clean({k: env.get(k) for k in review.DATA_KEYS} | {"document_type": "invoice"})
+        assert review.check(data, profile) == []
 
 
 def test_a_missing_row_total_still_shows_a_wrong_subtotal():

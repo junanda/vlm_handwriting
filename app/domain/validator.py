@@ -160,6 +160,23 @@ def check_sums(data: dict, checks: list[dict], unread: set[str]) -> list[Issue]:
     return issues
 
 
+def unproven_parts(data: dict, checks: list[dict], unread: set[str]) -> list[Issue]:
+    """A doubt for each split of a total (DPP + PPN = total) that only adds up because the part to add is empty or 0 and
+    the other part equals the total: that is also what a missed tax with the total copied into DPP looks like. Only for
+    a total that another check calculates too. Where "subtotal + PPN" is the only one, an empty PPN is normal."""
+    head = data.get("header_context") if isinstance(data.get("header_context"), dict) else {}
+    totals = [c for c in checks if c["kind"] == "total"]
+    issues = []
+    for c in totals:
+        if not c.get("d") or c.get("b") or not any(o is not c and o["c"] == c["c"] for o in totals):
+            continue
+        path, a, stated = f"header_context.{c['d']}", _number(head.get(c["a"])), _number(head.get(c["c"]))
+        if (path not in unread and not _number(head.get(c["d"])) and a and stated is not None
+                and abs(a - stated) <= SUM_TOLERANCE):
+            issues.append(Issue(path, "kosong atau 0, mungkin terlewat; cocokkan dengan foto", kind="doubt"))
+    return issues
+
+
 def _walk_strings(node, prefix=""):
     if isinstance(node, dict):
         for k, v in node.items():
