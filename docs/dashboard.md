@@ -160,9 +160,9 @@ Yang perlu diketahui:
 
 Menentukan dokumen apa saja yang bisa dibaca, dan data yang diambil dari masing-masing.
 
-1. **Tambah jenis dokumen**, lalu pilih mulai dari kosong, contoh Invoice, atau salinan jenis yang ada.
+1. **Tambah jenis dokumen**, lalu pilih mulai dari kosong, contoh Invoice atau Struk, atau salinan jenis yang ada.
 2. Atur **Isian kepala** (muncul sekali di setiap halaman) dan **Kolom tabel** (berulang di setiap baris). Pratinjau menunjukkan bentuk lembar dan data yang disimpan.
-3. Bila perlu, tambahkan **Cek hitungan**. Halaman yang hitungannya tidak cocok menjadi merah.
+3. Bila perlu, tambahkan **Cek hitungan**. Halaman yang hitungannya tidak cocok menjadi merah. Di **Hitungan total**, isi *pajak bila belum termasuk* kalau pajaknya kadang sudah ada di harga dan kadang ditambahkan; kedua cara diterima.
 4. **Uji dengan satu foto** membaca foto dengan isian yang belum disimpan. Foto dan hasilnya tidak masuk ke Data, dan dihapus setelah 7 hari oleh job retensi. Uji ini memakai pengaturan model yang berlaku, dan hanya satu uji yang bisa berjalan, termasuk uji di menu Model. Bila baris total ikut masuk tabel atau kolomnya tertukar, perjelas **Petunjuk untuk model**; contoh Invoice menunjukkan caranya.
 5. Centang validator yang boleh mengecek, lalu simpan. Jenis itu langsung bisa dipilih di Unggah.
 
@@ -222,7 +222,7 @@ Hasil build tidak disimpan di git. Cara memasangnya di server ada di README, bag
 | `lib/draft.svelte.ts` | Isian yang sedang dikoreksi, sorotannya, dan kotaknya |
 | `lib/boxes.ts` | Letak isian dari API menjadi kotak |
 | `routes/jenis-dokumen/`, `lib/TypeEditor.svelte`, `lib/TypePreview.svelte`, `lib/TypeTrial.svelte` | Daftar, formulir, pratinjau, dan uji jenis dokumen |
-| `lib/doctype.ts` | Formulir jenis dokumen menjadi definisi untuk API, contoh Invoice, dan isi pratinjau |
+| `lib/doctype.ts` | Formulir jenis dokumen menjadi definisi untuk API, contoh Invoice dan Struk, dan isi pratinjau |
 | `lib/money.ts` | Rupiah; aturan bacanya sama dengan `app/domain/money.py` |
 | `lib/Photo.svelte` | Foto dengan zoom, geser, putar, dan kotak |
 | `lib/diff.ts` | Membandingkan hasil model dengan koreksi |

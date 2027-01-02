@@ -220,4 +220,21 @@ Diuji 2 Januari 2027 dengan tiga foto dari pemilik proyek (591 x 1280 piksel): s
 
 Tanggal, subtotal, PPN, dan total benar atau kosong dengan benar di ketiga foto. Semua kesalahan ada di halaman merah. Pengujian kedua memberi jumlah yang sama.
 
-Contoh "Invoice" kurang cocok untuk struk: nomor invoice wajib, tidak ada isian biaya layanan, dan pajak restoran ditambahkan di atas subtotal. Percobaan dengan jenis "Struk" tersendiri, pada isian yang sama, naik dari 37 menjadi 50 dari 63, tetapi PPN struk minimarket masuk ke biaya layanan. Tagihan restoran masih salah di beberapa baris. Jenis itu dicoba pada tiga foto yang sama dengan yang dipakai menyusunnya, jadi angkanya belum bisa dijadikan patokan, dan belum ditambahkan ke dashboard.
+Contoh "Invoice" kurang cocok untuk struk: nomor invoice wajib, tidak ada isian biaya layanan, dan pajak restoran ditambahkan di atas subtotal. Karena itu dibuat contoh kedua.
+
+### Contoh "Struk"
+
+Isinya tanggal, penjual, subtotal, diskon, biaya layanan, DPP, pajak, total, dan tabel barang. Hitungan total menerima pajak yang sudah termasuk di harga maupun yang ditambahkan, jadi struk minimarket dan tagihan restoran memakai jenis yang sama. Cara mengulang: tambahkan `--type struk` pada perintah di atas.
+
+| Kelompok, pada isian yang sama | Jenis "Invoice" | Jenis "Struk" |
+| :-- | --: | --: |
+| 3 foto asli | 32 dari 57 | 46 dari 57 |
+| 14 struk luar negeri | 102 dari 172 | 122 dari 172 |
+
+Petunjuknya disusun sambil melihat tiga foto asli, jadi angka baris pertama bisa terlalu bagus. Empat belas struk luar negeri tidak dipakai untuk menyusunnya.
+
+- Struk minimarket menjadi hijau dengan semua nominal benar; satu nama barang yang cetakannya kabur salah eja. Salah eja nama tidak bisa ditangkap hitungan.
+- Di tagihan restoran, layanan, pajak, dan total benar, tetapi tiga dari enam barang masih salah di jumlah atau harganya. Halamannya merah.
+- Struk panjang masih lemah, dan jawaban yang berulang atau terpotong masih terjadi. Tidak ada struk luar negeri yang hijau.
+- Nomor struk tidak dimasukkan ke contoh: model mengisinya dengan nomor pesanan atau nama pelanggan, dan tidak ada aturan yang bisa menandainya.
+- Kalau pajaknya sudah termasuk dan DPP tidak tertulis, pajak yang salah baca tidak tertangkap hitungan.
