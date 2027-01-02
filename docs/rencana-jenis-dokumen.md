@@ -1,6 +1,6 @@
 # Rencana: page Jenis dokumen
 
-Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 5 selesai. Tahap 6 sudah diuji dengan model asli (bagian 13), dan masih perlu invoice Indonesia yang asli.
+Status: disetujui, termasuk usulan J1 sampai J4. Tahap 1 sampai 5 selesai. Tahap 6 sudah diuji dengan model asli, termasuk tiga foto struk dan bon Indonesia (bagian 13). Invoice dari pemasok belum diuji.
 
 Desain page yang bisa dicoba: `web/dashboard/design/jenis-dokumen.html` (buka langsung di browser).
 
@@ -158,7 +158,7 @@ Satu commit atau lebih per tahap. Setiap tahap lolos semua tes sebelum lanjut.
 | Perpindahan mengubah hasil baca yang sudah baik | Tes kesamaan di atas; file lama tetap ada |
 | Worker versi lama tidak mengenal jenis baru | API dan worker dijalankan ulang bersama saat pemasangan |
 | Definisi yang kurang baik menurunkan mutu | Uji dulu; versi lama bisa dipakai lagi |
-| Mutu baca foto invoice Indonesia belum diketahui | Hasil sementara di bagian 13; perlu 2 atau 3 contoh dari pemilik proyek |
+| Mutu baca foto invoice Indonesia belum diketahui | Tiga foto struk dan bon sudah diuji (bagian 13); invoice dari pemasok belum |
 
 ## 11. Tidak termasuk
 
@@ -206,3 +206,18 @@ Batasnya:
 - Kalau DPP tidak tertulis, model bisa menyalin total ke DPP. PPN yang kosong atau 0 membuat halamannya kuning, jadi invoice tanpa pajak juga bisa kuning dan perlu dilihat sebentar. Kalau DPP kosong, PPN tidak bisa dicek dengan hitungan.
 - Invoice yang pajaknya ditambahkan di atas subtotal, atau yang memakai DPP nilai lain (DPP + PPN tidak sama dengan total), menjadi merah walau terbaca benar. Untuk penjual seperti itu, ubah cek hitungannya di page Jenis dokumen.
 - Jenis "Invoice" yang sudah disimpan tidak ikut berubah kalau contohnya berubah.
+
+### Foto asli dari Indonesia
+
+Diuji 2 Januari 2027 dengan tiga foto dari pemilik proyek (591 x 1280 piksel): struk minimarket, bon toko yang ditulis tangan, dan tagihan restoran. Tidak satu pun berupa invoice dari pemasok. Cara mengulang: `uv run python scripts/eval_invoice.py --only asli`. Foto dan jawabannya tidak ada di repo.
+
+| Foto | Isian benar | Gerbang | Yang salah |
+| :-- | --: | :-- | :-- |
+| Struk minimarket | 14 dari 18 | Merah | DPP ikut masuk ke diskon, nomor pesanan menjadi nomor invoice, alamat ikut di penjual |
+| Bon tulisan tangan | 13 dari 14 | Merah | Satu angka di kode barang. Tanggal dan total memang tidak lengkap di bonnya |
+| Tagihan restoran | 13 dari 34 | Merah | Jumlah dan harga tertukar antarbarang, biaya layanan masuk ke diskon, subtotal dan pajak ikut menjadi baris |
+| Semua | 40 dari 66 | | |
+
+Tanggal, subtotal, PPN, dan total benar atau kosong dengan benar di ketiga foto. Semua kesalahan ada di halaman merah. Pengujian kedua memberi jumlah yang sama.
+
+Contoh "Invoice" kurang cocok untuk struk: nomor invoice wajib, tidak ada isian biaya layanan, dan pajak restoran ditambahkan di atas subtotal. Percobaan dengan jenis "Struk" tersendiri, pada isian yang sama, naik dari 37 menjadi 50 dari 63, tetapi PPN struk minimarket masuk ke biaya layanan. Tagihan restoran masih salah di beberapa baris. Jenis itu dicoba pada tiga foto yang sama dengan yang dipakai menyusunnya, jadi angkanya belum bisa dijadikan patokan, dan belum ditambahkan ke dashboard.
