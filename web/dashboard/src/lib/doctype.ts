@@ -39,6 +39,7 @@ export interface FormCheck {
 	b: number;
 	c: number;
 	d: number;
+	e: number;
 }
 export interface TypeForm {
 	title: string;
@@ -50,16 +51,16 @@ export interface TypeForm {
 }
 
 /** Which part each number of a calculation comes from. */
-const FROM: Record<TypeCheck['kind'], Partial<Record<'a' | 'b' | 'c' | 'd', Part>>> = {
+const FROM: Record<TypeCheck['kind'], Partial<Record<'a' | 'b' | 'c' | 'd' | 'e', Part>>> = {
 	kali: { a: 'rows', b: 'rows', c: 'rows' },
 	jumlah: { a: 'rows', c: 'head' },
-	total: { a: 'head', b: 'head', d: 'head', c: 'head' }
+	total: { a: 'head', b: 'head', d: 'head', e: 'head', c: 'head' }
 };
-const SLOTS = ['a', 'b', 'c', 'd'] as const;
+const SLOTS = ['a', 'b', 'c', 'd', 'e'] as const;
 
 let last = 0;
 export const newField = (): FormField => ({ id: ++last, label: '', type: 'teks', required: false, options: '', outside: 'error', min: '', max: '', mask: '' });
-export const newCheck = (kind: TypeCheck['kind']): FormCheck => ({ id: ++last, kind, a: 0, b: 0, c: 0, d: 0 });
+export const newCheck = (kind: TypeCheck['kind']): FormCheck => ({ id: ++last, kind, a: 0, b: 0, c: 0, d: 0, e: 0 });
 export const blank = (): TypeForm => ({ title: '', writing: 'tangan', hint: '', head: [newField()], rows: [], checks: [] });
 
 const typed = (n?: number) => (n === undefined ? '' : String(n).replace('.', ','));
@@ -165,7 +166,7 @@ export function removeField(form: TypeForm, part: Part, id: number): number {
 	form[part] = form[part].filter((f) => f.id !== id);
 	const before = form.checks.length;
 	form.checks = form.checks.filter((c) => c.a !== id && c.c !== id && !(c.kind === 'kali' && c.b === id));
-	for (const c of form.checks) for (const s of ['b', 'd'] as const) if (c[s] === id) c[s] = 0;
+	for (const c of form.checks) for (const s of ['b', 'd', 'e'] as const) if (c[s] === id) c[s] = 0;
 	return before - form.checks.length;
 }
 
@@ -202,7 +203,37 @@ export const INVOICE: TypeDefinition = {
 	]
 };
 
-/** Made-up values for the preview; those of the invoice add up. */
+/** Shop receipts and restaurant bills: tax is in the prices at one and comes on top at the other. */
+export const STRUK: TypeDefinition = {
+	title: 'Struk',
+	writing: 'campuran',
+	hint: "Foto berisi satu struk belanja, tagihan restoran, atau bon toko. Tabel hanya memuat barang yang dibeli; subtotal, biaya layanan, pajak, total, dan pembayaran bukan baris tabel. Nama barang bisa tertulis di atas jumlah dan harganya, misalnya '4x @45.000 180.000' milik nama di atasnya. Penjual adalah nama toko saja, tanpa alamat dan NPWP. Subtotal adalah jumlah harga semua barang; kalau struk hanya menulis total belanja, isi dengan nominal itu. Diskon hanya diisi kalau tertulis diskon atau potongan. Biaya layanan adalah service charge. DPP hanya diisi kalau tertulis DPP. Pajak adalah nominal di belakang tulisan PPN, PJK, PB1, atau TAX, misalnya 2,727 dari 'DPP= 27,273 PJK= 2,727'. Tulis nominal hanya angkanya.",
+	head: [
+		f('tanggal', 'Tanggal', 'tanggal', true),
+		f('penjual', 'Penjual', 'teks', true),
+		f('subtotal', 'Subtotal', 'uang', true),
+		f('diskon', 'Diskon', 'uang'),
+		f('biaya_layanan', 'Biaya layanan', 'uang'),
+		f('dpp', 'DPP', 'uang'),
+		f('pajak', 'Pajak', 'uang'),
+		f('total', 'Total', 'uang', true)
+	],
+	rows: [
+		f('nama_barang', 'Nama barang', 'teks', true),
+		f('jumlah', 'Jumlah', 'angka'),
+		f('harga_satuan', 'Harga satuan', 'uang'),
+		f('total_baris', 'Total baris', 'uang', true)
+	],
+	checks: [
+		{ kind: 'kali', a: 'jumlah', b: 'harga_satuan', c: 'total_baris' },
+		{ kind: 'jumlah', a: 'total_baris', c: 'subtotal' },
+		{ kind: 'total', a: 'subtotal', b: 'diskon', d: 'biaya_layanan', e: 'pajak', c: 'total' },
+		{ kind: 'total', a: 'dpp', d: 'pajak', c: 'total' }
+	]
+};
+export const EXAMPLES: Record<string, TypeDefinition> = { invoice: INVOICE, struk: STRUK };
+
+/** Made-up values for the preview; those of the examples add up. */
 const SAMPLES: Record<string, unknown> = {
 	nomor_invoice: 'INV-0012',
 	penjual: 'Toko Contoh',
@@ -211,7 +242,9 @@ const SAMPLES: Record<string, unknown> = {
 	subtotal: 965000,
 	diskon: 15000,
 	dpp: 855856,
+	biaya_layanan: 0,
 	ppn: 94144,
+	pajak: 94144,
 	total: 950000,
 	nama_barang: ['Kertas A4', 'Tinta printer', 'Map plastik'],
 	jumlah: [10, 4, 25],

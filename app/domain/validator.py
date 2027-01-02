@@ -152,11 +152,14 @@ def check_sums(data: dict, checks: list[dict], unread: set[str]) -> list[Issue]:
             compare(path, "jumlah semua baris", sum(n for n in cells if n is not None), stated)
         else:
             a = _number(head.get(c["a"]))
-            if a is None or any(f"header_context.{c[k]}" in unread for k in "bd" if c.get(k)):
+            if a is None or any(f"header_context.{c[k]}" in unread for k in "bde" if c.get(k)):
                 continue
-            less, more = (_number(head.get(c.get(k))) or Decimal(0) for k in "bd")
+            less, more, tax = (_number(head.get(c.get(k))) or Decimal(0) for k in "bde")
             parts = [_written(a)] + [f"− {_written(abs(less))}"] * bool(less) + [f"+ {_written(more)}"] * bool(more)
-            compare(path, " ".join(parts), a - abs(less) + more, stated)  # a discount is often written as -15.000
+            expected = a - abs(less) + more  # a discount is often written as -15.000
+            if tax and abs(expected - stated) > SUM_TOLERANCE:  # not in the prices, so it is added
+                parts, expected = [*parts, f"+ {_written(tax)}"], expected + tax
+            compare(path, " ".join(parts), expected, stated)
     return issues
 
 

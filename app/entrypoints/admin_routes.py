@@ -119,6 +119,7 @@ class TypeCheck(BaseModel):
     b: Key | None = None
     c: Key | None = None
     d: Key | None = None
+    e: Key | None = None
 
 
 class TypeDefinition(BaseModel):

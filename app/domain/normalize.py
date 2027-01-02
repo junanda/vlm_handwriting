@@ -52,7 +52,8 @@ def _blank_dashes(node, schema: dict) -> None:
         return
     for key, prop in schema.get("properties", {}).items():
         value = node.get(key)
-        if isinstance(value, str) and "null" in prop.get("type", ()) and _BLANK.match(value):
+        # Some answers hold the word "null" instead of the value.
+        if isinstance(value, str) and "null" in prop.get("type", ()) and (_BLANK.match(value) or value.strip() == "null"):
             node[key] = None
 
 

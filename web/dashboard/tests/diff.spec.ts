@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { alignRows, compare, show } from '../src/lib/diff.ts';
-import { INVOICE, newField, removeField, slug, toDefinition, toForm } from '../src/lib/doctype.ts';
+import { EXAMPLES, INVOICE, newField, removeField, slug, toDefinition, toForm } from '../src/lib/doctype.ts';
 import { amountText, readAmount } from '../src/lib/money.ts';
 
 const rows = (...names: string[]) => names.map((n) => ({ jam: `0${n.length}:00`, isi: n }));
@@ -50,6 +50,7 @@ test('nominal yang diketik dibaca seperti di server, dan yang tidak pasti ditola
 
 test('jenis dokumen: kunci isian sama dengan server, dan cek hitungan mengikuti isiannya', () => {
 	expect(['Nama Barang', 'PPN 11%', '2024', 'Café', '???', 'a'.repeat(90)].map(slug)).toEqual(['nama_barang', 'ppn_11', 'isian_2024', 'cafe', '', 'a'.repeat(60)]);
+	for (const d of Object.values(EXAMPLES)) expect(toDefinition(toForm(d, true))).toMatchObject({ checks: d.checks, head: d.head, rows: d.rows });
 	const form = toForm(INVOICE, true);
 	expect(toDefinition(form)).toMatchObject({ checks: INVOICE.checks, head: INVOICE.head, rows: INVOICE.rows });
 	form.rows[1].label = 'Banyaknya';

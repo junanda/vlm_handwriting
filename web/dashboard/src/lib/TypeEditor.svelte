@@ -5,7 +5,7 @@
 	import { api, type ApiError } from './api';
 	import {
 		blank,
-		INVOICE,
+		EXAMPLES,
 		KINDS,
 		newCheck,
 		newField,
@@ -71,7 +71,7 @@
 		errors = [];
 		touched();
 		if (!chosen) form = blank();
-		else if (chosen === 'contoh:invoice') form = toForm(INVOICE, true);
+		else if (chosen.startsWith('contoh:')) form = toForm(EXAMPLES[chosen.slice(7)], true);
 		else
 			try {
 				const v = await api<TypeView>(`${URL}/${chosen}`);
@@ -282,7 +282,7 @@
 	</section>
 {/snippet}
 
-{#snippet pick(c: FormCheck, i: number, slot: 'a' | 'b' | 'c' | 'd', from: Part, name: string, none = 'Pilih isian')}
+{#snippet pick(c: FormCheck, i: number, slot: 'a' | 'b' | 'c' | 'd' | 'e', from: Part, name: string, none = 'Pilih isian')}
 	{const options = $derived(numbers(form[from]))}
 	<select
 		id="c{c.id}-{slot}"
@@ -311,7 +311,7 @@
 						<label for="from">Mulai dari</label>
 						<select id="from" bind:value={from} onchange={startFrom}>
 							<option value="">Kosong</option>
-							<option value="contoh:invoice">Contoh: Invoice</option>
+							{#each Object.entries(EXAMPLES) as [k, d] (k)}<option value="contoh:{k}">Contoh: {d.title}</option>{/each}
 							{#each types as t (t.name)}<option value={t.name}>Salin {t.title}</option>{/each}
 						</select>
 						<small>Mengganti semua isian di bawah.</small>
@@ -353,7 +353,7 @@
 					{:else if c.kind === 'jumlah'}
 						Jumlah semua {@render pick(c, i, 'a', 'rows', 'Kolom yang dijumlah')} = {@render pick(c, i, 'c', 'head', 'Isian hasil')}
 					{:else}
-						{@render pick(c, i, 'a', 'head', 'Isian awal')} − {@render pick(c, i, 'b', 'head', 'Pengurang', 'Tidak ada')} + {@render pick(c, i, 'd', 'head', 'Penambah', 'Tidak ada')} = {@render pick(c, i, 'c', 'head', 'Isian hasil')}
+						{@render pick(c, i, 'a', 'head', 'Isian awal')} − {@render pick(c, i, 'b', 'head', 'Pengurang', 'Tidak ada')} + {@render pick(c, i, 'd', 'head', 'Penambah', 'Tidak ada')} + pajak bila belum termasuk {@render pick(c, i, 'e', 'head', 'Pajak bila belum termasuk', 'Tidak ada')} = {@render pick(c, i, 'c', 'head', 'Isian hasil')}
 					{/if}
 					<button type="button" class="btn square bare" aria-label="Hapus cek {i + 1}" onclick={() => removeCheck(c.id)}><Icon name="hapus" /></button>
 					<div class="why-line">{@render message(`c${c.id}-why`, errorAt(`checks[${i}]`))}</div>

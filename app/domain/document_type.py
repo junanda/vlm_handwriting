@@ -11,7 +11,8 @@ list of free-text fields are made from it here:
     check: one of these, with keys of number fields (see validator.check_sums)
         {"kind": "kali", "a", "b", "c"}         a x b = c in every row
         {"kind": "jumlah", "a", "c"}            column a added up = c in the head
-        {"kind": "total", "a", "b"?, "d"?, "c"} a - b + d = c in the head
+        {"kind": "total", "a", "b"?, "d"?, "e"?, "c"} a - b + d = c in the head, or a - b + d + e = c: e is a tax that
+                                                may be in the prices already
 """
 
 import re
@@ -29,9 +30,9 @@ TIME = r"^([01]\d|2[0-3]):[0-5]\d$"
 SYSTOLIC, DIASTOLIC = [70, 250], [40, 150]
 NUMBERS = ("angka", "uang")
 CHECKS = {"kali": {"a": "rows", "b": "rows", "c": "rows"}, "jumlah": {"a": "rows", "c": "head"},
-          "total": {"a": "head", "b": "head", "d": "head", "c": "head"}}
+          "total": {"a": "head", "b": "head", "d": "head", "e": "head", "c": "head"}}
 TYPES = ("teks", "angka", "uang", "tanggal", "jam", "pilihan", "kode", "yatidak", "daftar", "tekanan")
-_OPTIONAL = {("total", "b"), ("total", "d")}
+_OPTIONAL = {("total", "b"), ("total", "d"), ("total", "e")}
 _FLAGS = {"type": "array", "items": {"type": "string"}}
 _TEXT = {"type": ["string", "null"]}
 _SCHEMAS = {

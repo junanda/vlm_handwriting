@@ -151,6 +151,23 @@ def test_a_tax_that_may_be_missed_is_yellow_but_can_be_approved(read, head, gate
         assert review.check(data, profile) == []
 
 
+@pytest.mark.parametrize("head, gate", [
+    ({"diskon": None, "layanan": "57.900", "ppn": "102.290", "total": "1.125.190"}, "green"),  # a restaurant: both on top
+    ({"ppn": "94.144", "total": "950.000"}, "green"),  # a shop: in the prices
+    ({"ppn": None, "total": "950.000"}, "green"),
+    ({"ppn": "94.144", "total": "960.000"}, "red"),
+    ({"ppn": "9?.144", "total": "1.044.144"}, "yellow"),
+])
+def test_a_tax_may_be_in_the_prices_or_come_on_top(read, head, gate):
+    definition = copy.deepcopy(INVOICE)
+    definition["head"].append(field("layanan", "uang"))
+    definition["checks"][2] = {"kind": "total", "a": "subtotal", "b": "diskon", "d": "layanan", "e": "ppn", "c": "total"}
+    env = read(written(**{"layanan": None} | head), to_profile("struk", 1, definition))
+    assert reasons(env)[0] == gate
+    if gate == "red":
+        assert reasons(env)[1] == ["header_context.total: 965.000 − 15.000 + 94.144 = 1.044.144, tetapi tertulis 960.000"]
+
+
 def test_a_missing_row_total_still_shows_a_wrong_subtotal():
     data = {"document_type": "invoice", "page_number_detected": None,
             "header_context": {"nomor": "1", "subtotal": 100, "diskon": None, "ppn": None, "total": 100},

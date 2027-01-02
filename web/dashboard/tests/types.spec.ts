@@ -127,6 +127,16 @@ test('jenis dokumen: dua admin, perubahan yang belum disimpan, dan arsip', async
 	await expect(page.getByText('Tidak muncul di Unggah.')).toHaveCount(0);
 });
 
+test('jenis dokumen: contoh Struk tersimpan dengan cek pajaknya', async ({ page }) => {
+	await login(page, 'kepala');
+	await page.goto('/admin/jenis-dokumen/baru');
+	await page.getByLabel('Mulai dari').selectOption('Contoh: Struk');
+	await save(page).click();
+	await expect(page.getByText('Struk disimpan. Sudah bisa dipilih di Unggah.')).toBeVisible();
+	const { definition } = await (await page.request.get(`${API}/struk`)).json();
+	expect(definition.checks[2]).toEqual({ kind: 'total', a: 'subtotal', b: 'diskon', d: 'biaya_layanan', e: 'pajak', c: 'total' });
+});
+
 test('jenis dokumen: muat di layar 1440, 820, dan 375, dan hanya untuk admin', async ({ page }, info) => {
 	await login(page, 'kepala');
 	for (const width of [1440, 820, 375]) {
@@ -136,6 +146,11 @@ test('jenis dokumen: muat di layar 1440, 820, dan 375, dan hanya untuk admin', a
 		await fits(page);
 		await page.screenshot({ path: info.outputPath(`daftar-${width}.png`), fullPage: true });
 		await page.goto('/admin/jenis-dokumen/baru');
+		await page.getByLabel('Mulai dari').selectOption('Contoh: Struk');
+		await expect(page.getByLabel('Pajak bila belum termasuk, cek 3')).toHaveValue(/[1-9]/);
+		await expect(region(page, 'Pratinjau lembar')).toContainText('Biaya layanan');
+		await fits(page);
+		await region(page, 'Cek hitungan').screenshot({ path: info.outputPath(`struk-${width}.png`) });
 		await page.getByLabel('Mulai dari').selectOption('Contoh: Invoice');
 		await region(page, 'Kolom tabel').getByRole('button', { name: 'Tambah kolom' }).click();
 		await item(page, 'Kolom tabel', 5).getByLabel('Jenis isian').selectOption('Pilihan');

@@ -1,7 +1,8 @@
-"""Read invoices with the real model and the "Invoice" type of the dashboard, and count the fields that are right.
+"""Read invoices with the real model and an example type of the dashboard, and count the fields that are right.
 
     uv run python scripts/eval_invoice.py            # -> runs/invoice-<time>.json
     uv run python scripts/eval_invoice.py --only tiruan
+    uv run python scripts/eval_invoice.py --only asli --type struk
 
 Needs the model server, not the database. Labels are in dataset/training/invoice-label.json, next to the photos in
 dataset/training/invoice/, in invoice-asli-label.json for dataset/training/invoice-asli/, and the labelled receipts in dataset/receipts/ (none is committed). Three made-up invoices in rupiah are drawn first, because those
@@ -11,6 +12,7 @@ photos have none: computer text without a camera is easier than a real photo, so
 import argparse
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -33,29 +35,17 @@ ROWS = ("nama_barang", "jumlah", "satuan", "harga_satuan", "total_baris")
 NAMES = ("penjual", "pembeli", "nama_barang")  # right when nearly the same: a photo cuts names off
 
 
-def f(label: str, kind: str = "teks", required: bool = False) -> dict:
-    key = re.sub(r"\W+", "_", label.lower())
-    return {"key": key, "label": label, "type": kind, "required": required}
+def example(name: str) -> dict:
+    """What an admin gets with "Mulai dari contoh"."""
+    code = (f"import {{ EXAMPLES }} from {json.dumps((ROOT / 'web/dashboard/src/lib/doctype.ts').as_uri())}; "
+            f"console.log(JSON.stringify(EXAMPLES[{json.dumps(name)}]))")
+    return json.loads(subprocess.run(["node", "--experimental-strip-types", "--input-type=module", "-e", code],
+                                     capture_output=True, text=True, check=True).stdout)
 
 
-# Same as INVOICE in web/dashboard/src/lib/doctype.ts, what an admin gets with "Mulai dari contoh".
-INVOICE = {
-    "title": "Invoice", "writing": "cetak", "hint": (
-        "Halaman berisi invoice dari penjual. Tabel hanya memuat barang atau jasa yang dibeli; "
-        "subtotal, diskon, pajak, total, dan pembayaran bukan baris tabel. Jumlah adalah banyaknya barang (qty). "
-        "Harga satuan adalah harga untuk satu barang. Total baris adalah jumlah dikali harga satuan. "
-        "Harga sudah termasuk PPN. Subtotal adalah jumlah semua total baris sebelum diskon. "
-        "DPP adalah total sebelum pajak, dan PPN adalah nominal pajaknya. "
-        "Tulis nominal hanya angkanya, tanpa kode atau huruf di belakangnya."),
-    "head": [f("Nomor invoice", required=True), f("Tanggal", "tanggal", True), f("Jatuh tempo", "tanggal"),
-             f("Penjual", required=True), f("Pembeli"), f("Subtotal", "uang"), f("Diskon", "uang"), f("DPP", "uang"),
-             f("PPN", "uang"), f("Total", "uang", True)],
-    "rows": [f("Nama barang", required=True), f("Jumlah", "angka", True), f("Satuan"), f("Harga satuan", "uang", True),
-             f("Total baris", "uang", True)],
-    "checks": [{"kind": "kali", "a": "jumlah", "b": "harga_satuan", "c": "total_baris"},
-               {"kind": "jumlah", "a": "total_baris", "c": "subtotal"},
-               {"kind": "total", "a": "subtotal", "b": "diskon", "c": "total"},
-               {"kind": "total", "a": "dpp", "d": "ppn", "c": "total"}]}
+# What a label is called in the "Struk" type.
+STRUK = {"ppn": "pajak"}
+
 
 # (file, how amounts and dates are written, head, rows). Every name here is made up. Prices include PPN.
 MADE_UP = [
@@ -189,11 +179,16 @@ GROUPS = {"asli": real, "foto": photos, "struk": receipts, "tiruan": made_up}
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=GROUPS)
+    ap.add_argument("--type", choices=("invoice", "struk"), default="invoice")
     ap.add_argument("--hint", help="use this instead of the default instructions for the model")
     args = ap.parse_args()
-    definition = INVOICE | ({"hint": args.hint} if args.hint else {})
-    profile = to_profile("invoice", 1, merge(None, definition, name="invoice", version=1))
+    definition = example(args.type) | ({"hint": args.hint} if args.hint else {})
+    profile = to_profile(args.type, 1, merge(None, definition, name=args.type, version=1))
     items = [x for group, load in GROUPS.items() if args.only in (None, group) for x in load()]
+    if args.type == "struk":
+        keys = {f["key"] for f in definition["head"]}
+        for x in items:
+            x["head"] = {k: v for name, v in x["head"].items() if (k := STRUK.get(name, name)) in keys}
     done = []
     for item in items:
         envelope = process_page(item["image"], profile, make_reader=VLMClient)
@@ -211,7 +206,7 @@ def main() -> None:
             print(f"    ! {reason}")
     for group in GROUPS:
         mine = [x for r in done if r["group"] == group for x in r["fields"]]
-        for key in (*HEAD, *ROWS) if mine else ():
+        for key in dict.fromkeys(x["field"] for x in mine):
             ok = [x["ok"] for x in mine if x["field"] == key]
             if ok:
                 print(f"{group:7} {key:14} {sum(ok):3}/{len(ok)}")

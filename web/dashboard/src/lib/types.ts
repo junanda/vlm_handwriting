@@ -268,6 +268,8 @@ export interface TypeCheck {
 	b?: string;
 	c?: string;
 	d?: string;
+	/** A tax that may be in the prices already. */
+	e?: string;
 }
 export interface TypeDefinition {
 	title: string;

@@ -21,7 +21,7 @@ def row_of(data, profile=LOGBOOK):
     return normalize(data, profile)["extracted_records"][0]
 
 
-@pytest.mark.parametrize("written", ["-", " - ", "--", "–", "—", "TL: -", "TL:-", "Tindak lanjut: -"])
+@pytest.mark.parametrize("written", ["-", " - ", "--", "–", "—", "TL: -", "TL:-", "Tindak lanjut: -", "null"])
 def test_a_dash_means_empty(written):
     assert row_of(logbook(tindak_lanjut=written))["tindak_lanjut"] is None
     assert normalize(logbook({"lokasi_atau_unit": written}), LOGBOOK)["header_context"]["lokasi_atau_unit"] is None
