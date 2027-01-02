@@ -4,7 +4,7 @@
     uv run python scripts/eval_invoice.py --only tiruan
 
 Needs the model server, not the database. Labels are in dataset/training/invoice-label.json, next to the photos in
-dataset/training/invoice/, and the labelled receipts in dataset/receipts/ (none is committed). Three made-up invoices in rupiah are drawn first, because those
+dataset/training/invoice/, in invoice-asli-label.json for dataset/training/invoice-asli/, and the labelled receipts in dataset/receipts/ (none is committed). Three made-up invoices in rupiah are drawn first, because those
 photos have none: computer text without a camera is easier than a real photo, so they are counted apart.
 """
 
@@ -129,6 +129,12 @@ def photos() -> list[dict]:
     return [x | {"group": "foto", "image": str(DATA / "invoice" / f"{x['id']}.jpg")} for x in labels]
 
 
+def real() -> list[dict]:
+    """The owner's own receipts. The id is the file name."""
+    labels = json.loads((DATA / "invoice-asli-label.json").read_text(encoding="utf-8"))
+    return [x | {"group": "asli", "image": str(DATA / "invoice-asli" / x["id"])} for x in labels]
+
+
 def receipts() -> list[dict]:
     """Shop receipts labelled by others. Only the shop, the total and the amount of each item can be compared."""
     folder, items = ROOT / "dataset" / "receipts", []
@@ -168,7 +174,8 @@ def score(item: dict, envelope: dict) -> list[dict]:
     out = [{"field": k, "want": v, "got": got_head.get(k), "ok": right(k, v, got_head.get(k))} for k, v in item["head"].items()]
     for i, want in enumerate(item["rows"]):
         # Compared with the row whose name is nearest, so one missed row does not spoil the ones after it.
-        best = max(left, key=lambda r: (fuzz.ratio(plain(want["nama_barang"]), plain(r.get("nama_barang"))),
+        name = want["nama_barang"][0] if isinstance(want["nama_barang"], list) else want["nama_barang"]
+        best = max(left, key=lambda r: (fuzz.ratio(plain(name), plain(r.get("nama_barang"))),
                                         right("", want["total_baris"], r.get("total_baris"))), default={})
         if best:
             left.remove(best)
@@ -176,7 +183,7 @@ def score(item: dict, envelope: dict) -> list[dict]:
     return out
 
 
-GROUPS = {"foto": photos, "struk": receipts, "tiruan": made_up}
+GROUPS = {"asli": real, "foto": photos, "struk": receipts, "tiruan": made_up}
 
 
 def main() -> None:
